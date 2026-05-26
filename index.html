@@ -172,19 +172,24 @@
                                 style="font-size: 0.75rem; color: var(--primary); margin-top: 2px; font-weight: 500;">
                                 Assessments: 0GB | Materials: 0GB</p>
                         </div>
-                        <div class="stat-card"
-                            style="background: var(--surface); color: var(--text-dark); border: 1px solid var(--border); flex-direction: column; align-items: flex-start; gap: 8px;">
+                        <div class="stat-card" id="system-status-card"
+                            style="background: var(--surface); color: var(--text-dark); border: 1px solid var(--border); flex-direction: column; align-items: flex-start; gap: 4px; cursor: pointer;">
                             <h3 style="color: var(--text-muted); font-size: 0.9rem; font-weight: 500;">System Status
                             </h3>
-                            <div style="display: flex; align-items: center; gap: 10px; margin-top: 4px;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
                                 <span class="badge"
-                                    style="background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 6px 12px;"><span
+                                    style="background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 4px 10px; font-size: 0.75rem;"><span
                                         class="status-indicator"
                                         style="display: inline-block; margin-right: 6px;"></span>Healthy</span>
                             </div>
                             <p id="last-backup-time"
-                                style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Last Backup: -
+                                style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">Last Backup: -
                             </p>
+                            <button class="btn btn-secondary" id="btn-open-diagnostics"
+                                style="width: 100%; padding: 6px; font-size: 0.75rem; margin-top: 8px; border-radius: 8px; gap: 4px; border: 1px solid #e2e8f0;">
+                                <span class="material-symbols-outlined" style="font-size: 1rem;">troubleshoot</span>
+                                Run Diagnostics
+                            </button>
                         </div>
                     </div>
 
@@ -209,13 +214,13 @@
                                 <div class="donut-chart-container"
                                     style="flex: 1; display: flex; flex-direction: column; align-items: center; padding-bottom: 20px;">
                                     <h4 style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 15px;">
-                                        Departmental Breakdown</h4>
+                                        Login Status</h4>
                                     <div style="width: 200px; height: 200px; position: relative;">
-                                        <canvas id="departmentPieChart"></canvas>
+                                        <canvas id="statusPieChart"></canvas>
                                     </div>
-                                    <div class="donut-legend" id="dept-donut-legend"
+                                    <div class="donut-legend" id="status-donut-legend"
                                         style="margin-top: 15px; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;">
-                                        <div style="font-size: 0.8rem; color: var(--text-muted);">Loading departments...
+                                        <div style="font-size: 0.8rem; color: var(--text-muted);">Loading status...
                                         </div>
                                     </div>
                                 </div>
@@ -268,9 +273,13 @@
                                         <h4>Create Schedule</h4>
                                     </div>
                                 </button>
-                                <button class="action-btn add-shortcut-btn">
-                                    <span class="material-symbols-outlined add-shortcut-icon">add</span>
-                                    <span class="add-shortcut-text">Add Shortcut</span>
+                                <button class="action-btn" id="quick-action-add-department">
+                                    <div class="icon-box" style="background: rgba(59, 130, 246, 0.1); color: #3B82F6;">
+                                        <span class="material-symbols-outlined">domain_add</span>
+                                    </div>
+                                    <div class="action-text">
+                                        <h4>Add Department</h4>
+                                    </div>
                                 </button>
                             </div>
                         </div>
@@ -402,7 +411,9 @@
                         <table id="users-table" class="data-table">
                             <thead>
                                 <tr>
-                                    <th class="checkbox-col" style="width: 40px;"></th>
+                                    <th class="checkbox-col" style="width: 40px;">
+                                        <input type="checkbox" id="all-row-checkbox">
+                                    </th>
                                     <th style="width: 25%; white-space: nowrap;">Name</th>
                                     <th style="width: 20%;">Email</th>
                                     <th style="width: 10%;">Role</th>
@@ -439,11 +450,6 @@
                                 style="padding: 8px 16px; border-radius: 12px; border: 1px solid #E2E8F0; outline: none;">
                                 <option value="all">All Faculties</option>
                             </select>
-                            <button class="btn btn-primary"
-                                onclick="document.getElementById('add-department-modal').style.display='flex'">
-                                <span class="material-symbols-outlined">add</span>
-                                Add Department
-                            </button>
                         </div>
                     </div>
 
@@ -555,7 +561,8 @@
                 <section id="faculties" class="view-section">
                     <div class="section-header">
                         <h2>Academic Faculties</h2>
-                        <button class="btn btn-primary" onclick="alert('Feature coming soon')">
+                        <button class="btn btn-primary"
+                            onclick="document.getElementById('add-faculty-modal').style.display='flex'">
                             <span class="material-symbols-outlined">add</span>
                             Add Faculty
                         </button>
@@ -581,7 +588,8 @@
                 <section id="institutions" class="view-section">
                     <div class="section-header">
                         <h2>Universities & Institutions</h2>
-                        <button class="btn btn-primary" onclick="alert('Feature coming soon')">
+                        <button class="btn btn-primary"
+                            onclick="document.getElementById('add-institution-modal').style.display='flex'">
                             <span class="material-symbols-outlined">add</span>
                             Add Institution
                         </button>
@@ -1528,11 +1536,19 @@
                                 <option value="admin">Administrator</option>
                             </select>
                         </div>
+                        <div class="form-group" id="faculty-group" style="display: none;">
+                            <label for="faculty-input">Faculty</label>
+                            <select id="faculty-input">
+                                <option value="" disabled selected hidden>Select Faculty...</option>
+                                <!-- Faculties populated via JS -->
+                            </select>
+                        </div>
                         <div class="form-group" id="department-group" style="display: none;">
                             <label for="department-input">Department</label>
-                            <input type="text" id="department-input" list="department-options"
-                                placeholder="Search department...">
-                            <datalist id="department-options"></datalist>
+                            <select id="department-input">
+                                <option value="" disabled selected hidden>Select Department...</option>
+                                <!-- Departments populated via JS -->
+                            </select>
                         </div>
                         <div class="form-group" id="institutional-id-group" style="display: none;">
                             <label for="institutional-id">Institutional ID</label>
@@ -1617,6 +1633,150 @@
                         <button type="button" class="btn btn-secondary"
                             onclick="document.getElementById('add-department-modal').style.display='none'">Cancel</button>
                         <button type="submit" class="btn btn-primary">Add Department</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Department Modal -->
+    <div id="edit-department-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="edit-dept-title">Edit Department</h2>
+                <span class="close-modal"
+                    onclick="document.getElementById('edit-department-modal').style.display='none'">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="edit-dept-form">
+                    <input type="hidden" id="edit-dept-id">
+                    <div class="form-group">
+                        <label for="edit-dept-name">Department Name</label>
+                        <input type="text" id="edit-dept-name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-dept-faculty">Faculty</label>
+                        <select id="edit-dept-faculty" required>
+                            <option value="">Select Faculty...</option>
+                            <!-- Injected dynamically via JS -->
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="document.getElementById('edit-department-modal').style.display='none'">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Institution Modal -->
+    <div id="add-institution-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Add New Institution</h2>
+                <span class="close-modal"
+                    onclick="document.getElementById('add-institution-modal').style.display='none'">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="add-institution-form">
+                    <div class="form-group">
+                        <label for="inst-name">Institution Name</label>
+                        <input type="text" id="inst-name" placeholder="e.g. Bahir Dar University" required>
+                    </div>
+                    <div class="form-actions" style="margin-top: 20px;">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="document.getElementById('add-institution-modal').style.display='none'">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Add Institution</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Faculty Modal -->
+    <div id="add-faculty-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Add New Faculty</h2>
+                <span class="close-modal"
+                    onclick="document.getElementById('add-faculty-modal').style.display='none'">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="add-faculty-form">
+                    <div class="form-group">
+                        <label for="faculty-name-input">Faculty Name</label>
+                        <input type="text" id="faculty-name-input" placeholder="e.g. Faculty of Technology" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="faculty-institution-input">Institution</label>
+                        <select id="faculty-institution-input" required>
+                            <option value="" disabled selected hidden>Select Institution...</option>
+                            <!-- Populated dynamically -->
+                        </select>
+                    </div>
+                    <div class="form-actions" style="margin-top: 20px;">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="document.getElementById('add-faculty-modal').style.display='none'">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Add Faculty</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Faculty Modal -->
+    <div id="edit-faculty-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="edit-faculty-title">Edit Faculty</h2>
+                <span class="close-modal"
+                    onclick="document.getElementById('edit-faculty-modal').style.display='none'">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="edit-faculty-form">
+                    <input type="hidden" id="edit-faculty-id">
+                    <div class="form-group">
+                        <label for="edit-faculty-name-input">Faculty Name</label>
+                        <input type="text" id="edit-faculty-name-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-faculty-institution-input">Institution</label>
+                        <select id="edit-faculty-institution-input" required>
+                            <option value="" disabled selected hidden>Select Institution...</option>
+                            <!-- Populated dynamically -->
+                        </select>
+                    </div>
+                    <div class="form-actions" style="margin-top: 20px;">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="document.getElementById('edit-faculty-modal').style.display='none'">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Institution Modal -->
+    <div id="edit-institution-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="edit-inst-title">Edit Institution</h2>
+                <span class="close-modal"
+                    onclick="document.getElementById('edit-institution-modal').style.display='none'">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="edit-institution-form">
+                    <input type="hidden" id="edit-inst-id">
+                    <div class="form-group">
+                        <label for="edit-inst-name">Institution Name</label>
+                        <input type="text" id="edit-inst-name" placeholder="e.g. Bahir Dar University" required>
+                    </div>
+                    <div class="form-actions" style="margin-top: 20px;">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="document.getElementById('edit-institution-modal').style.display='none'">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
                     </div>
                 </form>
             </div>
@@ -1729,11 +1889,18 @@
                     <div id="individual-recipients-group" class="form-group" style="display: none;">
                         <label>Selected Recipients</label>
                         <div id="selected-recipients-list"
-                            style="display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; min-height: 45px; background: #f8fafc;">
+                            style="display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; min-height: 45px; background: #f8fafc; margin-bottom: 10px;">
                             <!-- Recipient pills go here -->
                         </div>
-                        <p class="text-muted" style="font-size: 0.75rem; margin-top: 4px;">You can select users from the
-                            Users tab to message them directly.</p>
+                        <div class="search-box" style="position: relative;">
+                            <span class="material-symbols-outlined"
+                                style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);">search</span>
+                            <input type="text" id="recipient-search-input" placeholder="Type name to search and add..."
+                                style="width: 100%; padding: 10px 10px 10px 40px; border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 0.85rem;">
+                            <div id="recipient-search-results" class="search-dropdown"
+                                style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); z-index: 100; max-height: 200px; overflow-y: auto;">
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Filter Options (Hidden by default) -->
@@ -1771,10 +1938,16 @@
                         </div>
                         <div class="form-group">
                             <label>Target Departments</label>
-                            <div id="msg-dept-checkboxes"
-                                style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; max-height: 120px; overflow-y: auto; padding: 10px; border: 1px solid var(--border); background: white; border-radius: 8px;">
-                                <!-- Populated by JS -->
+                            <div class="typing-box-container" style="position: relative;">
+                                <input type="text" id="msg-dept-input" list="msg-dept-datalist"
+                                    placeholder="Type department name..."
+                                    style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; outline: none; font-family: inherit; font-size: 0.85rem;">
+                                <datalist id="msg-dept-datalist">
+                                    <!-- Populated by JS -->
+                                </datalist>
                             </div>
+                            <div id="msg-selected-depts-list"
+                                style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;"></div>
                         </div>
                     </div>
 
@@ -2008,7 +2181,36 @@
         </div>
     </div>
 
-    <script src="app.js?v=20"></script>
+    <script src="app.js?v=22"></script>
+    <!-- Health Check Modal -->
+    <div id="health-check-modal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2>System Health Diagnostics</h2>
+                <span class="close-health-modal" style="font-size: 24px; cursor: pointer;">&times;</span>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <p class="text-muted" style="font-size: 0.9rem; margin: 0;">Checking system endpoints and service
+                        availability...</p>
+                    <div id="live-indicator"
+                        style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 600; color: #10b981; background: rgba(16, 185, 129, 0.1); padding: 4px 10px; border-radius: 20px;">
+                        <span
+                            style="width: 8px; height: 8px; background: #10b981; border-radius: 50%; animation: pulse 2s infinite;"></span>
+                        Live
+                    </div>
+                </div>
+                <div id="health-checks-list" style="display: flex; flex-direction: column; gap: 12px;">
+                    <!-- Health items injected via JS -->
+                </div>
+                <div style="margin-top: 25px; border-top: 1px solid var(--border); padding-top: 20px;">
+                    <button id="run-health-checks-btn" class="btn btn-primary" style="width: 100%;">Run
+                        Diagnosis</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </body>
 
 </html>

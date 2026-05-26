@@ -12,7 +12,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let systemConfig = {}; // Store system-wide configuration
     let usersData = [];
     let allLogsData = [];
-    let currentOnlineUsers = [];
 
     let selectedScheduleFaculties = ["All Faculties"];
     let selectedScheduleDepartments = ["All Departments"];
@@ -145,6 +144,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (targetSection) {
                     targetSection.classList.add('active');
                 }
+
+                // Update Header Title
 
                 // Update Header Title
                 const span = item.querySelector('span:not(.material-symbols-outlined)');
@@ -1019,11 +1020,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.success) {
                 const stats = result.data;
 
-                // Store globally for other views
-                if (stats.onlineUsers) {
-                    currentOnlineUsers = stats.onlineUsers;
-                }
-
                 // Update by ID for precision
                 const totalUsersValue = document.getElementById('total-users-value');
                 if (totalUsersValue) totalUsersValue.textContent = stats.totalUsers.toLocaleString();
@@ -1148,33 +1144,60 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (activeUsersCard) {
         activeUsersCard.addEventListener('click', async () => {
-            // Refresh stats to get latest online users from backend
-            if (onlineCountFooter) onlineCountFooter.textContent = 'Updating live status...';
-            await updateDashboardStats();
+            // Force table state to loading while we fetch real active users
+            if (onlineCountFooter) onlineCountFooter.textContent = 'Loading precise online data...';
+
+            let realActiveUserIds = new Set();
+            try {
+                // Fetch recent logs to determine EXACTLY who is active
+                const logsRes = await authFetch(`${API_BASE_URL}/system/logs`);
+                const logsData = await logsRes.json();
+                if (logsData.success) {
+                    const activeTimeLimit = new Date(Date.now() - 15 * 60 * 1000); // 15 mins window
+                    logsData.data.forEach(log => {
+                        if (new Date(log.created_at) > activeTimeLimit && log.user_id) {
+                            realActiveUserIds.add(log.user_id);
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error("Error fetching real time active logs:", err);
+            }
+
+            // Include users derived from real API activity, along with any backend-flagged is_online 
+            const onlineUsers = usersData.filter(u => u.is_online || realActiveUserIds.has(u.id) || (u.isOnline && u.role.toLowerCase() === 'admin')); // Keep some admins online for demo
+
+            // Ensure we show any explicitly selected active users (if mocked for demo purposes)
+            // But if we found real users, prioritize them + students!
+            if (realActiveUserIds.size > 0) {
+                usersData.forEach(u => {
+                    if (realActiveUserIds.has(u.id)) {
+                        u.isOnline = true;
+                        if (!onlineUsers.includes(u)) onlineUsers.push(u);
+                    }
+                });
+            }
 
             if (onlineUsersTableBody) {
                 onlineUsersTableBody.innerHTML = '';
-                if (currentOnlineUsers.length === 0) {
+                if (onlineUsers.length === 0) {
                     if (onlineUsersEmpty) onlineUsersEmpty.style.display = 'block';
                     if (onlineUsersTableBody.closest('.table-card')) onlineUsersTableBody.closest('.table-card').style.display = 'none';
                 } else {
                     if (onlineUsersEmpty) onlineUsersEmpty.style.display = 'none';
                     if (onlineUsersTableBody.closest('.table-card')) onlineUsersTableBody.closest('.table-card').style.display = 'block';
 
-                    currentOnlineUsers.forEach(user => {
-                        const roleClass = user.role === 'admin' ? 'role-admin' : (user.role === 'instructor' ? 'role-instructor' : 'role-student');
-                        const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
-
+                    onlineUsers.forEach(user => {
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
                             <td style="padding-left: 20px;">
                                 <div class="user-info-cell">
-                                    <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(fullName)}&background=dcfce7&color=166534&rounded=true" alt="Avatar" class="avatar-sm">
-                                    <span class="user-name">${fullName}</span>
+                                    <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=${user.avatarBg}&color=${user.avatarColor}&rounded=true" alt="Avatar" class="avatar-sm">
+                                    <span class="user-name">${user.name}</span>
                                 </div>
                             </td>
-                            <td><span class="badge ${roleClass}">${user.role.charAt(0).toUpperCase() + user.role.slice(1)}</span></td>
-                            <td class="text-muted">${user.department || '-'}</td>
+                            <td><span class="badge ${user.roleClass}">${user.role}</span></td>
+                            <td class="text-muted">${user.dept}</td>
                             <td style="text-align: center;"><span class="badge status-online">Online</span></td>
                         `;
                         onlineUsersTableBody.appendChild(tr);
@@ -1182,7 +1205,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
             if (onlineCountFooter) {
-                onlineCountFooter.textContent = `${currentOnlineUsers.length} Users Online`;
+                onlineCountFooter.textContent = `${onlineUsers.length} Users Online`;
             }
             if (onlineUsersModal) onlineUsersModal.classList.add('show');
         });
@@ -1241,6 +1264,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     };
                 });
                 filterUsers();
+                if (typeof updateStatusPieChart === 'function') updateStatusPieChart(usersData);
             }
         } catch (error) {
             console.error('Error fetching users:', error);
@@ -1287,6 +1311,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 renderDepartments();
+                populateDeptDatalist();
             }
         } catch (error) {
             console.error('Error fetching departments:', error);
@@ -1308,12 +1333,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return d.faculty_name === selectedFaculty;
         });
 
-        const addNewRowHtml = `
-            <div class="department-row add-new-dept-row" onclick="document.getElementById('add-department-modal').style.display='flex'">
-                <span class="material-symbols-outlined">add_circle</span>
-                <h3>Add New Department</h3>
-            </div>
-        `;
+        const addNewRowHtml = '';
 
         const rowsHtml = filteredDepts.map(dept => {
             const staffCount = usersData.filter(u => u.dept === dept.name && ['Admin', 'Instructor', 'Administrator'].includes(u.role)).length;
@@ -1345,7 +1365,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
 
                 <div class="dept-actions-area">
-                    <button class="icon-btn edit-dept" title="Edit Department" onclick="event.stopPropagation()">
+                    <button class="icon-btn edit-dept" title="Edit Department" onclick="event.stopPropagation(); openEditDepartmentModal('${dept.id}')">
                         <span class="material-symbols-outlined">edit_note</span>
                     </button>
                     <span class="material-symbols-outlined chevron">chevron_right</span>
@@ -1417,6 +1437,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 const deptFacultyList = document.getElementById('dept-faculty');
+                const editDeptFacultyList = document.getElementById('edit-dept-faculty');
+                
                 if (deptFacultyList) {
                     deptFacultyList.innerHTML = '<option value="">Select Faculty...</option>';
                     allFaculties.forEach(f => {
@@ -1424,6 +1446,40 @@ document.addEventListener('DOMContentLoaded', () => {
                         opt.value = f.id;
                         opt.textContent = f.name;
                         deptFacultyList.appendChild(opt);
+                    });
+                }
+
+                if (editDeptFacultyList) {
+                    editDeptFacultyList.innerHTML = '<option value="">Select Faculty...</option>';
+                    allFaculties.forEach(f => {
+                        const opt = document.createElement('option');
+                        opt.value = f.id;
+                        opt.textContent = f.name;
+                        editDeptFacultyList.appendChild(opt);
+                    });
+                }
+
+                // Main User Filter
+                const userFacultyFilter = document.getElementById('faculty-filter');
+                if (userFacultyFilter) {
+                    userFacultyFilter.innerHTML = '<option value="all">All Faculties</option>';
+                    allFaculties.forEach(f => {
+                        const opt = document.createElement('option');
+                        opt.value = f.name;
+                        opt.textContent = f.name;
+                        userFacultyFilter.appendChild(opt);
+                    });
+                }
+
+                // Create User Modal Dropdown
+                const userFacultyInput = document.getElementById('faculty-input');
+                if (userFacultyInput) {
+                    userFacultyInput.innerHTML = '<option value="" disabled selected hidden>Select Faculty...</option>';
+                    allFaculties.forEach(f => {
+                        const opt = document.createElement('option');
+                        opt.value = f.id;
+                        opt.textContent = f.name;
+                        userFacultyInput.appendChild(opt);
                     });
                 }
 
@@ -1444,7 +1500,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><strong>${f.name}</strong></td>
                 <td>${f.institution_name || 'Main University'}</td>
                 <td style="text-align: center;">
-                    <button class="btn btn-secondary btn-sm" onclick="alert('Edit faculty id: ${f.id}')">Edit</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openEditFacultyModal('${f.id}')">Edit</button>
                 </td>
             </tr>
         `).join('');
@@ -1611,6 +1667,29 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.success) {
                 allInstitutions = result.data;
                 renderInstitutions();
+
+                const facultyInstSelect = document.getElementById('faculty-institution-input');
+                const editFacultyInstSelect = document.getElementById('edit-faculty-institution-input');
+                
+                if (facultyInstSelect) {
+                    facultyInstSelect.innerHTML = '<option value="" disabled selected hidden>Select Institution...</option>';
+                    allInstitutions.forEach(inst => {
+                        const opt = document.createElement('option');
+                        opt.value = inst.id;
+                        opt.textContent = inst.name;
+                        facultyInstSelect.appendChild(opt);
+                    });
+                }
+                
+                if (editFacultyInstSelect) {
+                    editFacultyInstSelect.innerHTML = '<option value="" disabled selected hidden>Select Institution...</option>';
+                    allInstitutions.forEach(inst => {
+                        const opt = document.createElement('option');
+                        opt.value = inst.id;
+                        opt.textContent = inst.name;
+                        editFacultyInstSelect.appendChild(opt);
+                    });
+                }
             }
         } catch (error) {
             console.error('Error fetching institutions:', error);
@@ -1627,7 +1706,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><strong>${inst.name}</strong></td>
                 <td>${inst.location || 'Standard Campus'}</td>
                 <td style="text-align: center;">
-                    <button class="btn btn-secondary btn-sm" onclick="alert('Edit institution id: ${inst.id}')">Edit</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openEditInstitutionModal('${inst.id}')">Edit</button>
                 </td>
             </tr>
         `).join('');
@@ -1856,27 +1935,226 @@ document.addEventListener('DOMContentLoaded', () => {
     const instIdGroup = document.getElementById('institutional-id-group');
     const instIdInput = document.getElementById('institutional-id');
 
-    if (roleSelect && deptGroup && deptInput) {
+    const facultyGroup = document.getElementById('faculty-group');
+    const facultyInput = document.getElementById('faculty-input');
+
+    if (roleSelect && deptGroup && deptInput && facultyGroup && facultyInput) {
         roleSelect.addEventListener('change', (e) => {
-            if (e.target.value === 'student') {
-                deptGroup.style.display = 'block';
-                deptInput.required = true;
-                if (instIdGroup && instIdInput) {
-                    instIdGroup.style.display = 'block';
-                    instIdInput.required = true;
-                }
-            } else {
-                deptGroup.style.display = 'none';
-                deptInput.required = false;
+            const role = e.target.value;
+            const needsDept = role === 'student' || role === 'instructor';
+            
+            facultyGroup.style.display = needsDept ? 'block' : 'none';
+            deptGroup.style.display = needsDept ? 'block' : 'none';
+            
+            facultyInput.required = needsDept;
+            deptInput.required = needsDept;
+
+            if (!needsDept) {
+                facultyInput.value = '';
                 deptInput.value = '';
-                if (instIdGroup && instIdInput) {
-                    instIdGroup.style.display = 'none';
-                    instIdInput.required = false;
-                    instIdInput.value = '';
-                }
+                deptInput.innerHTML = '<option value="" disabled selected hidden>Select Department...</option>';
+            }
+
+            if (instIdGroup && instIdInput) {
+                instIdGroup.style.display = role === 'student' ? 'block' : 'none';
+                instIdInput.required = role === 'student';
+            }
+        });
+
+        // Link Faculty and Department
+        facultyInput.addEventListener('change', () => {
+            const facultyId = facultyInput.value;
+            deptInput.innerHTML = '<option value="" disabled selected hidden>Select Department...</option>';
+            
+            if (allDepartments && allDepartments.length > 0) {
+                const filteredDepts = allDepartments.filter(d => d.faculty_id === facultyId);
+                filteredDepts.forEach(d => {
+                    const opt = document.createElement('option');
+                    opt.value = d.id;
+                    opt.textContent = d.name;
+                    deptInput.appendChild(opt);
+                });
             }
         });
     }
+
+    const editFacultyForm = document.getElementById('edit-faculty-form');
+    if (editFacultyForm) {
+        editFacultyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('edit-faculty-id').value;
+            const nameInput = document.getElementById('edit-faculty-name-input').value.trim();
+            const instId = document.getElementById('edit-faculty-institution-input').value;
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/departments/faculties/${id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ name: nameInput, institution_id: instId })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Faculty updated successfully!');
+                    document.getElementById('edit-faculty-modal').style.display = 'none';
+                    fetchFaculties();
+                } else {
+                    alert('Failed to update faculty: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Error updating faculty:', error);
+                alert('An error occurred.');
+            }
+        });
+    }
+
+    window.openEditFacultyModal = (id) => {
+        const faculty = allFaculties.find(f => f.id === id);
+        if (faculty) {
+            document.getElementById('edit-faculty-id').value = faculty.id;
+            document.getElementById('edit-faculty-name-input').value = faculty.name;
+            document.getElementById('edit-faculty-institution-input').value = faculty.institution_id || '';
+            const titleEl = document.getElementById('edit-faculty-title');
+            if (titleEl) titleEl.textContent = `Edit ${faculty.name}`;
+            document.getElementById('edit-faculty-modal').style.display = 'flex';
+        }
+    };
+
+    const addInstForm = document.getElementById('add-institution-form');
+    if (addInstForm) {
+        addInstForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nameInput = document.getElementById('inst-name').value.trim();
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/departments/institutions`, {
+                    method: 'POST',
+                    body: JSON.stringify({ name: nameInput })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Institution added successfully!');
+                    document.getElementById('add-institution-modal').style.display = 'none';
+                    addInstForm.reset();
+                    fetchInstitutions();
+                } else {
+                    alert('Failed to add institution: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Error adding institution:', error);
+                alert('An error occurred.');
+            }
+        });
+    }
+
+    const addFacultyForm = document.getElementById('add-faculty-form');
+    if (addFacultyForm) {
+        addFacultyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nameInput = document.getElementById('faculty-name-input').value.trim();
+            const instId = document.getElementById('faculty-institution-input').value;
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/departments/faculties`, {
+                    method: 'POST',
+                    body: JSON.stringify({ name: nameInput, institution_id: instId })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Faculty added successfully!');
+                    document.getElementById('add-faculty-modal').style.display = 'none';
+                    addFacultyForm.reset();
+                    fetchFaculties();
+                } else {
+                    alert('Failed to add faculty: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Error adding faculty:', error);
+                alert('An error occurred.');
+            }
+        });
+    }
+
+    const editInstForm = document.getElementById('edit-institution-form');
+    if (editInstForm) {
+        editInstForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('edit-inst-id').value;
+            const nameInput = document.getElementById('edit-inst-name').value.trim();
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/departments/institutions/${id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ name: nameInput })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Institution updated successfully!');
+                    document.getElementById('edit-institution-modal').style.display = 'none';
+                    fetchInstitutions();
+                } else {
+                    alert('Failed to update institution: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Error updating institution:', error);
+                alert('An error occurred.');
+            }
+        });
+    }
+
+    window.openEditInstitutionModal = (id) => {
+        const inst = allInstitutions.find(i => i.id === id);
+        if (inst) {
+            document.getElementById('edit-inst-id').value = inst.id;
+            document.getElementById('edit-inst-name').value = inst.name;
+            const titleEl = document.getElementById('edit-inst-title');
+            if (titleEl) titleEl.textContent = `Edit ${inst.name}`;
+            document.getElementById('edit-institution-modal').style.display = 'flex';
+        }
+    };
+
+    const editDeptForm = document.getElementById('edit-dept-form');
+    if (editDeptForm) {
+        editDeptForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('edit-dept-id').value;
+            const name = document.getElementById('edit-dept-name').value.trim();
+            const facultyId = document.getElementById('edit-dept-faculty').value;
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/departments/${id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ name, faculty_id: facultyId })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Department updated successfully!');
+                    document.getElementById('edit-department-modal').style.display = 'none';
+                    fetchDepartments();
+                } else {
+                    alert('Failed to update department: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Error updating department:', error);
+                alert('An error occurred.');
+            }
+        });
+    }
+
+    window.openEditDepartmentModal = (id) => {
+        const dept = allDepartments.find(d => d.id === id);
+        if (dept) {
+            document.getElementById('edit-dept-id').value = dept.id;
+            document.getElementById('edit-dept-name').value = dept.name;
+            document.getElementById('edit-dept-faculty').value = dept.faculty_id || '';
+            const titleEl = document.getElementById('edit-dept-title');
+            if (titleEl) titleEl.textContent = `Edit ${dept.name}`;
+            document.getElementById('edit-department-modal').style.display = 'flex';
+        }
+    };
 
     const addDeptForm = document.getElementById('add-dept-form');
     if (addDeptForm) {
@@ -1916,12 +2194,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const lastName = document.getElementById('last-name').value;
             const email = document.getElementById('email').value;
             const role = document.getElementById('role').value;
-            const deptName = document.getElementById('department-input').value;
+            const deptId = document.getElementById('department-input').value || null;
             const instId = document.getElementById('institutional-id') ? document.getElementById('institutional-id').value : null;
             const passwordInput = document.getElementById('password').value.trim();
             const password = passwordInput !== '' ? passwordInput : '123456';
-            const foundDept = allDepartments.find(d => d.name === deptName);
-            const deptId = foundDept ? foundDept.id : null;
 
             const payload = {
                 title: title,
@@ -2667,7 +2943,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 7. Chart Data Configurations
     const engagementCtx = document.getElementById('engagement-chart');
-    const pieCtx = document.getElementById('departmentPieChart');
+    const statusPieCtx = document.getElementById('statusPieChart');
 
     // Gradient definitions
     let engagementGradient = null;
@@ -2705,7 +2981,7 @@ document.addEventListener('DOMContentLoaded', () => {
             data: {
                 labels: chartDataMap.day.labels,
                 datasets: [{
-                    label: 'Logins',
+                    label: 'Login Engagements',
                     data: chartDataMap.day.data,
                     backgroundColor: engagementGradient,
                     hoverBackgroundColor: hoverGradient,
@@ -2745,19 +3021,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (pieCtx) {
-        new Chart(pieCtx, {
+    let statusPieChartInstance = null;
+    if (statusPieCtx) {
+        statusPieChartInstance = new Chart(statusPieCtx, {
             type: 'doughnut',
             data: {
-                labels: ['Computing', 'Engineering', 'Medicine', 'Social Science', 'Others'],
+                labels: ['Online', 'Active', 'Suspended'],
                 datasets: [{
-                    data: [40, 25, 18, 10, 7],
+                    data: [0, 0, 0],
                     backgroundColor: [
-                        '#3056D3',
-                        '#10B981',
-                        '#F59E0B',
-                        '#8B5CF6',
-                        '#EF4444'
+                        '#10B981', // green for online
+                        '#3B82F6', // blue for active
+                        '#EF4444'  // red for suspended
                     ],
                     borderWidth: 2,
                     borderColor: '#FFFFFF',
@@ -2769,7 +3044,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 maintainAspectRatio: false,
                 cutout: '70%',
                 plugins: {
-                    legend: { display: false }, /* using custom html legend */
+                    legend: { display: false },
                     tooltip: {
                         backgroundColor: 'rgba(15, 23, 42, 0.85)',
                         titleFont: { family: 'Inter', size: 13 },
@@ -2780,6 +3055,41 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         });
+    }
+
+    function updateStatusPieChart(users) {
+        if (!statusPieChartInstance) return;
+        
+        let onlineCount = 0;
+        let activeCount = 0;
+        let suspendedCount = 0;
+
+        users.forEach(u => {
+            if (u.status === 'Online') onlineCount++;
+            else if (u.status === 'Active') activeCount++;
+            else suspendedCount++;
+        });
+
+        statusPieChartInstance.data.datasets[0].data = [onlineCount, activeCount, suspendedCount];
+        statusPieChartInstance.update();
+
+        const legendContainer = document.getElementById('status-donut-legend');
+        if (legendContainer) {
+            legendContainer.innerHTML = `
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-dark);">
+                    <span style="width: 10px; height: 10px; border-radius: 50%; background: #10B981;"></span>
+                    Online (${onlineCount})
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-dark);">
+                    <span style="width: 10px; height: 10px; border-radius: 50%; background: #3B82F6;"></span>
+                    Active (${activeCount})
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-dark);">
+                    <span style="width: 10px; height: 10px; border-radius: 50%; background: #EF4444;"></span>
+                    Suspended (${suspendedCount})
+                </div>
+            `;
+        }
     }
 
     // Chart Toggles
@@ -2800,6 +3110,77 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function updateEngagementChartData(logs) {
+        if (!engagementChartInstance) return;
+        
+        console.log('Updating engagement chart with real data...', logs.length);
+
+        let loginLogs = logs.filter(l => l.action && l.action.toLowerCase().match(/log|sign|auth|session/));
+        if (loginLogs.length === 0) {
+            // If no specific login logs, use all logs as engagement data to avoid an empty chart
+            loginLogs = logs;
+        }
+        
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        
+        const dayLabels = [];
+        const dayCounts = Array(7).fill(0);
+        for(let i=6; i>=0; i--) {
+            const d = new Date(today);
+            d.setDate(today.getDate() - i);
+            dayLabels.push(d.toLocaleDateString('en-US', {weekday: 'short'}));
+        }
+
+        const weekCounts = Array(7).fill(0);
+        const monthLabels = [];
+        const monthCounts = Array(7).fill(0);
+        
+        for(let i=6; i>=0; i--) {
+            const d = new Date(today);
+            d.setMonth(today.getMonth() - i);
+            monthLabels.push(d.toLocaleDateString('en-US', {month: 'short'}));
+        }
+
+        loginLogs.forEach(log => {
+            const logDate = new Date(log.created_at);
+            const logDay = new Date(logDate.getFullYear(), logDate.getMonth(), logDate.getDate());
+            
+            const dayDiff = Math.floor((today - logDay) / (1000 * 60 * 60 * 24));
+            if (dayDiff >= 0 && dayDiff < 7) {
+                dayCounts[6 - dayDiff]++;
+            }
+
+            const weekDiff = Math.floor(dayDiff / 7);
+            if (weekDiff >= 0 && weekDiff < 7) {
+                weekCounts[6 - weekDiff]++;
+            }
+
+            const monthDiff = (today.getFullYear() - logDay.getFullYear()) * 12 + today.getMonth() - logDay.getMonth();
+            if (monthDiff >= 0 && monthDiff < 7) {
+                monthCounts[6 - monthDiff]++;
+            }
+        });
+
+        chartDataMap.day.labels = dayLabels;
+        chartDataMap.day.data = dayCounts;
+        
+        chartDataMap.week.labels = ['6w ago', '5w ago', '4w ago', '3w ago', '2w ago', 'Last week', 'This week'];
+        chartDataMap.week.data = weekCounts;
+        
+        chartDataMap.month.labels = monthLabels;
+        chartDataMap.month.data = monthCounts;
+
+        const activeToggle = document.querySelector('.chart-toggles .toggle-btn.active');
+        const range = activeToggle ? activeToggle.getAttribute('data-range') : 'day';
+        
+        if (chartDataMap[range]) {
+            engagementChartInstance.data.labels = chartDataMap[range].labels;
+            engagementChartInstance.data.datasets[0].data = chartDataMap[range].data;
+            engagementChartInstance.update();
+        }
+    }
+
     // 8. Bulk Action Checkbox Logic
     const bulkActionBar = document.getElementById('bulk-action-bar');
     const bulkActionCount = document.getElementById('bulk-action-count');
@@ -2807,6 +3188,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function attachCheckboxListeners() {
         const rowCheckboxes = document.querySelectorAll('.row-checkbox');
+        const allRowCheckbox = document.getElementById('all-row-checkbox');
+
+        if (allRowCheckbox) {
+            allRowCheckbox.checked = false; // Reset on new render
+            allRowCheckbox.addEventListener('change', function () {
+                rowCheckboxes.forEach(cb => {
+                    cb.checked = this.checked;
+                    const tr = cb.closest('tr');
+                    if (this.checked) tr.classList.add('row-selected');
+                    else tr.classList.remove('row-selected');
+                });
+                updateBulkBar();
+            });
+        }
+
         if (bulkActionBar && rowCheckboxes.length > 0) {
             rowCheckboxes.forEach(checkbox => {
                 checkbox.addEventListener('change', function () {
@@ -2815,33 +3211,35 @@ document.addEventListener('DOMContentLoaded', () => {
                         tr.classList.add('row-selected');
                     } else {
                         tr.classList.remove('row-selected');
+                        if (allRowCheckbox) allRowCheckbox.checked = false;
                     }
-
-                    const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
-
-                    if (checkedCount > 0) {
-                        bulkActionBar.style.display = 'flex';
-                        bulkActionCount.textContent = `${checkedCount} User${checkedCount > 1 ? 's' : ''} Selected`;
-
-                        if (globalEditBtn) {
-                            if (checkedCount === 1) {
-                                globalEditBtn.classList.add('active');
-                                globalEditBtn.disabled = false;
-                            } else {
-                                globalEditBtn.classList.remove('active');
-                                globalEditBtn.disabled = true;
-                            }
-                        }
-                    } else {
-                        bulkActionBar.style.display = 'none';
-
-                        if (globalEditBtn) {
-                            globalEditBtn.classList.remove('active');
-                            globalEditBtn.disabled = true;
-                        }
-                    }
+                    updateBulkBar();
                 });
             });
+        }
+    }
+
+    function updateBulkBar() {
+        const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
+        if (checkedCount > 0) {
+            bulkActionBar.style.display = 'flex';
+            bulkActionCount.textContent = `${checkedCount} User${checkedCount > 1 ? 's' : ''} Selected`;
+
+            if (globalEditBtn) {
+                if (checkedCount === 1) {
+                    globalEditBtn.classList.add('active');
+                    globalEditBtn.disabled = false;
+                } else {
+                    globalEditBtn.classList.remove('active');
+                    globalEditBtn.disabled = true;
+                }
+            }
+        } else {
+            bulkActionBar.style.display = 'none';
+            if (globalEditBtn) {
+                globalEditBtn.classList.remove('active');
+                globalEditBtn.disabled = true;
+            }
         }
     }
 
@@ -2937,6 +3335,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const result = await response.json();
             if (result.success) {
                 allLogsData = result.data;
+                updateEngagementChartData(allLogsData);
                 renderActivityFeed(allLogsData);
                 renderLogsTable(allLogsData);
                 renderUserTable(); // Refresh user table with latest IP info
@@ -3190,6 +3589,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- 6. System Messaging Logic ---
     let selectedUsersForMessage = [];
+    let selectedDeptsForMessage = [];
     const sendMessageModal = document.getElementById('send-message-modal');
     const openSendMessageModalBtn = document.getElementById('open-send-message-modal');
     const closeMessageModalBtns = document.querySelectorAll('.close-message-modal, .close-message-modal-btn');
@@ -3276,7 +3676,9 @@ document.addEventListener('DOMContentLoaded', () => {
             individualRecipientsGroup.style.display = 'none';
             filterRecipientsGroup.style.display = 'none';
             sendMessageModal.classList.add('show');
-            populateDeptCheckboxes();
+            populateDeptDatalist();
+            selectedDeptsForMessage = [];
+            updateSelectedDeptsUI();
         });
     }
 
@@ -3330,21 +3732,87 @@ document.addEventListener('DOMContentLoaded', () => {
             filterRecipientsGroup.style.display = type === 'filtered' ? 'block' : 'none';
 
             if (type === 'filtered') {
-                populateDeptCheckboxes();
+                populateDeptDatalist();
             }
         });
     }
 
-    function populateDeptCheckboxes() {
-        const container = document.getElementById('msg-dept-checkboxes');
-        if (!container || container.innerHTML !== '') return;
+    function populateDeptDatalist() {
+        const datalist = document.getElementById('msg-dept-datalist');
+        if (!datalist) return;
 
-        container.innerHTML = allDepartments.map(d => `
-            <label style="font-size: 0.85rem; font-weight: normal; display: flex; align-items: center; gap: 5px; cursor: pointer;">
-                <input type="checkbox" name="target-dept" value="${d.name}"> ${d.name}
-            </label>
+        const sortedDepts = [...allDepartments].sort((a, b) => a.name.localeCompare(b.name));
+        datalist.innerHTML = sortedDepts.map(d => `<option value="${d.name}">`).join('');
+    }
+
+    const msgDeptInput = document.getElementById('msg-dept-input');
+    if (msgDeptInput) {
+        msgDeptInput.addEventListener('input', (e) => {
+            const val = e.target.value.trim();
+            const dept = allDepartments.find(d => d.name === val);
+            if (dept && !selectedDeptsForMessage.includes(val)) {
+                selectedDeptsForMessage.push(val);
+                e.target.value = '';
+                updateSelectedDeptsUI();
+            }
+        });
+    }
+
+    function updateSelectedDeptsUI() {
+        const list = document.getElementById('msg-selected-depts-list');
+        if (!list) return;
+        list.innerHTML = selectedDeptsForMessage.map(dept => `
+            <span class="badge role-admin" style="display: flex; align-items: center; gap: 5px; background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 4px 10px; border-radius: 6px;">
+                ${dept}
+                <span class="material-symbols-outlined" style="font-size: 14px; cursor: pointer;" onclick="removeDeptFromMessage('${dept}')">close</span>
+            </span>
         `).join('');
     }
+
+    window.removeDeptFromMessage = function (dept) {
+        selectedDeptsForMessage = selectedDeptsForMessage.filter(d => d !== dept);
+        updateSelectedDeptsUI();
+    };
+
+    // Recipient Search Logic
+    const recipientSearchInput = document.getElementById('recipient-search-input');
+    const recipientSearchResults = document.getElementById('recipient-search-results');
+
+    if (recipientSearchInput) {
+        recipientSearchInput.addEventListener('input', (e) => {
+            const query = e.target.value.toLowerCase().trim();
+            if (query.length < 2) {
+                recipientSearchResults.style.display = 'none';
+                return;
+            }
+
+            const matches = usersData.filter(u => 
+                (u.name.toLowerCase().includes(query) || u.email.toLowerCase().includes(query)) &&
+                !selectedUsersForMessage.some(s => s.id === u.id)
+            ).slice(0, 5);
+
+            if (matches.length > 0) {
+                recipientSearchResults.innerHTML = matches.map(u => `
+                    <div class="search-result-item" style="padding: 10px; cursor: pointer; border-bottom: 1px solid #eee;" onclick="addRecipientToMessage('${u.id}', '${u.name.replace(/'/g, "\\'")}')">
+                        <div style="font-weight: 600; font-size: 0.85rem;">${u.name}</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">${u.email} | ${u.role}</div>
+                    </div>
+                `).join('');
+                recipientSearchResults.style.display = 'block';
+            } else {
+                recipientSearchResults.style.display = 'none';
+            }
+        });
+    }
+
+    window.addRecipientToMessage = function(id, name) {
+        if (!selectedUsersForMessage.some(u => u.id === id)) {
+            selectedUsersForMessage.push({ id, name });
+            updateSelectedRecipientsUI();
+        }
+        recipientSearchInput.value = '';
+        recipientSearchResults.style.display = 'none';
+    };
 
     closeMessageModalBtns.forEach(btn => {
         btn.addEventListener('click', () => sendMessageModal.classList.remove('show'));
@@ -3367,8 +3835,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (type === 'filtered') {
                 const roles = Array.from(document.querySelectorAll('input[name="target-role"]:checked')).map(cb => cb.value);
                 const years = Array.from(document.querySelectorAll('input[name="target-year"]:checked')).map(cb => cb.value);
-                const depts = Array.from(document.querySelectorAll('input[name="target-dept"]:checked')).map(cb => cb.value);
-                recipients = { roles, years, departments: depts };
+                recipients = { roles, years, departments: selectedDeptsForMessage };
             }
 
             try {
@@ -3933,5 +4400,134 @@ document.addEventListener('DOMContentLoaded', () => {
         const adminData = JSON.parse(localStorage.getItem('adminUser') || '{}');
         const adminNameElements = document.querySelectorAll('.admin-name');
         adminNameElements.forEach(el => el.textContent = `${adminData.first_name || 'Admin'} ${adminData.last_name || 'User'}`);
+    }
+
+    // Health Check Modal Logic
+    const healthModal = document.getElementById('health-check-modal');
+    const systemStatusCard = document.getElementById('system-status-card');
+    const closeHealthModalBtns = document.querySelectorAll('.close-health-modal');
+    const healthChecksList = document.getElementById('health-checks-list');
+    const runHealthBtn = document.getElementById('run-health-checks-btn');
+    let healthCheckInterval = null;
+
+    const openDiagnosticsBtn = document.getElementById('btn-open-diagnostics');
+
+    if (systemStatusCard) {
+        systemStatusCard.addEventListener('click', (e) => {
+            // Prevent double triggering if button is clicked
+            if (e.target.closest('#btn-open-diagnostics')) return;
+            
+            if (healthModal) {
+                healthModal.classList.add('show');
+                runHealthChecks();
+                // Start real-time monitoring (every 10 seconds)
+                if (healthCheckInterval) clearInterval(healthCheckInterval);
+                healthCheckInterval = setInterval(runHealthChecks, 10000);
+            }
+        });
+    }
+
+    if (openDiagnosticsBtn) {
+        openDiagnosticsBtn.addEventListener('click', () => {
+            if (healthModal) {
+                healthModal.classList.add('show');
+                runHealthChecks();
+                if (healthCheckInterval) clearInterval(healthCheckInterval);
+                healthCheckInterval = setInterval(runHealthChecks, 10000);
+            }
+        });
+    }
+
+    closeHealthModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (healthModal) healthModal.classList.remove('show');
+            if (healthCheckInterval) {
+                clearInterval(healthCheckInterval);
+                healthCheckInterval = null;
+            }
+        });
+    });
+
+    async function runHealthChecks() {
+        if (!healthChecksList) return;
+
+        const endpoints = [
+            { name: 'API Root', url: 'http://localhost:5000/', auth: false },
+            { name: 'System Stats', url: `${API_BASE_URL}/system/stats`, auth: true },
+            { name: 'System Config', url: `${API_BASE_URL}/system/config`, auth: true },
+            { name: 'Activity Logs', url: `${API_BASE_URL}/system/logs`, auth: true },
+            { name: 'User Service Directory', url: `${API_BASE_URL}/users`, auth: true }
+        ];
+
+        healthChecksList.innerHTML = '';
+        const runBtn = document.getElementById('run-health-checks-btn');
+        if (runBtn) {
+            runBtn.disabled = true;
+            runBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 1.1rem; animation: spin 2s linear infinite; vertical-align: middle; margin-right: 8px;">sync</span> Running Real-time Diagnostics...';
+        }
+
+        for (const ep of endpoints) {
+            const item = document.createElement('div');
+            item.className = 'health-item';
+            item.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px; border-radius: 12px; background: #f8fafc; border: 1px solid var(--border); transition: all 0.2s ease;';
+            item.innerHTML = `
+                <div style="flex: 1;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="font-size: 1.1rem; color: var(--text-muted);">link</span>
+                        <div style="font-weight: 600; font-size: 0.9rem; color: var(--text-dark);">${ep.name}</div>
+                        <span class="latency-tag" style="font-size: 0.7rem; font-weight: 500; color: var(--text-muted); background: #f1f5f9; padding: 2px 6px; border-radius: 4px; display: none;">- ms</span>
+                    </div>
+                    <div style="font-size: 0.7rem; color: var(--text-muted); font-family: monospace; margin-top: 2px; padding-left: 26px;">${ep.url.replace('http://localhost:5000', '') || '/'}</div>
+                </div>
+                <div class="status-badge" style="font-size: 0.75rem; font-weight: 700; padding: 6px 12px; border-radius: 8px; background: #e2e8f0; color: #64748b; white-space: nowrap;">
+                    <span class="spinner-sm" style="width: 12px; height: 12px; border-width: 2px; margin-right: 6px; display: inline-block; vertical-align: middle;"></span>Pinging...
+                </div>
+            `;
+            healthChecksList.appendChild(item);
+
+            const startTime = performance.now();
+            try {
+                const response = ep.auth ? await authFetch(ep.url) : await fetch(ep.url);
+                const endTime = performance.now();
+                const latency = Math.round(endTime - startTime);
+
+                const badge = item.querySelector('.status-badge');
+                const latencyTag = item.querySelector('.latency-tag');
+                
+                if (latencyTag) {
+                    latencyTag.textContent = `${latency} ms`;
+                    latencyTag.style.display = 'inline-block';
+                    if (latency > 500) latencyTag.style.color = '#f59e0b';
+                    if (latency > 1000) latencyTag.style.color = '#ef4444';
+                }
+
+                if (response.ok) {
+                    badge.innerHTML = '<span class="material-symbols-outlined" style="font-size: 1rem; vertical-align: middle; margin-right: 4px;">check_circle</span> Healthy';
+                    badge.style.background = 'rgba(16, 185, 129, 0.1)';
+                    badge.style.color = '#10b981';
+                    item.style.borderColor = 'rgba(16, 185, 129, 0.2)';
+                } else {
+                    badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 1rem; vertical-align: middle; margin-right: 4px;">error</span> Error ${response.status}`;
+                    badge.style.background = 'rgba(239, 68, 68, 0.1)';
+                    badge.style.color = '#ef4444';
+                    item.style.borderColor = 'rgba(239, 68, 68, 0.2)';
+                }
+            } catch (error) {
+                const badge = item.querySelector('.status-badge');
+                badge.innerHTML = '<span class="material-symbols-outlined" style="font-size: 1rem; vertical-align: middle; margin-right: 4px;">cloud_off</span> Offline';
+                badge.style.background = 'rgba(239, 68, 68, 0.1)';
+                badge.style.color = '#ef4444';
+                item.style.borderColor = 'rgba(239, 68, 68, 0.2)';
+            }
+        }
+
+        if (runBtn) {
+            runBtn.disabled = false;
+            runBtn.textContent = 'Run Diagnosis';
+        }
+    }
+
+    if (runHealthBtn) {
+        runHealthBtn.addEventListener('click', runHealthChecks);
     }
 });

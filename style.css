@@ -406,6 +406,12 @@ body {
     background: rgba(255, 255, 255, 0.2) !important;
 }
 
+.stat-card:hover #btn-open-diagnostics {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-color: #ffffff !important;
+}
+
 .stat-icon {
     width: 48px;
     height: 48px;
