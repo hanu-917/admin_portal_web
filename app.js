@@ -1,0 +1,3953 @@
+document.addEventListener('DOMContentLoaded', () => {
+    // 0. Authentication Logic
+    const API_BASE_URL = 'http://localhost:5000/api';
+    const loginOverlay = document.getElementById('login-overlay');
+    const loginForm = document.getElementById('admin-login-form');
+    const loginError = document.getElementById('login-error');
+
+    // Global-ish state for shared data
+    let allDepartments = [];
+    let allFaculties = [];
+    let allInstitutions = [];
+    let systemConfig = {}; // Store system-wide configuration
+    let usersData = [];
+    let allLogsData = [];
+
+    let selectedScheduleFaculties = ["All Faculties"];
+    let selectedScheduleDepartments = ["All Departments"];
+
+    let selectedCreateScheduleFaculties = ["All Faculties"];
+    let selectedCreateScheduleDepartments = ["All Departments"];
+
+    function checkAuth() {
+        const token = localStorage.getItem('token');
+        if (!token) {
+            loginOverlay.classList.add('show');
+            return false;
+        }
+        loginOverlay.classList.remove('show');
+        return true;
+    }
+
+    // Helper for authorized fetches
+    async function authFetch(url, options = {}) {
+        const token = localStorage.getItem('token');
+        const headers = {
+            ...options.headers,
+            'Authorization': `Bearer ${token}`
+        };
+
+        // If body is NOT FormData, default to application/json
+        if (!(options.body instanceof FormData)) {
+            headers['Content-Type'] = 'application/json';
+        }
+
+        const response = await fetch(url, { ...options, headers });
+        if (response.status === 401) {
+            localStorage.removeItem('token');
+            checkAuth();
+            throw new Error('Unauthorized');
+        }
+        return response;
+    }
+
+    if (loginForm) {
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    if (result.user.role !== 'admin') {
+                        loginError.textContent = 'Access restricted to administrators only.';
+                        loginError.style.display = 'block';
+                        return;
+                    }
+                    localStorage.setItem('token', result.accessToken);
+                    localStorage.setItem('adminUser', JSON.stringify(result.user));
+                    loginOverlay.classList.remove('show');
+                    // Refresh data
+                    initDashboard();
+                } else {
+                    loginError.textContent = result.message || 'Invalid email or password';
+                    loginError.style.display = 'block';
+                }
+            } catch (error) {
+                loginError.textContent = 'Server connection error';
+                loginError.style.display = 'block';
+            }
+        });
+    }
+
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('adminUser');
+            window.location.reload();
+        });
+    }
+
+    // Initial check
+    if (!checkAuth()) {
+        // Stop execution of other things if not logged in? 
+        // Or just let them fail and show overlay
+    }
+
+    function initDashboard() {
+        fetchUsers();
+        fetchDepartments();
+        fetchFaculties();
+        fetchInstitutions();
+        fetchSchedules();
+        fetchCalendars();
+        updateDashboardStats();
+        fetchLogs();
+    }
+
+    // (Moved init call to the bottom of the script)
+
+    // 1. Navigation Logic
+    const navItems = document.querySelectorAll('.nav-item');
+    const viewSections = document.querySelectorAll('.view-section');
+    const headerTitle = document.getElementById('section-title');
+
+    navItems.forEach(item => {
+        item.addEventListener('click', (e) => {
+            if (item.id === 'logout-btn') return;
+
+            // Handle dropdown toggle
+            if (item.classList.contains('dropdown-toggle')) {
+                const group = item.closest('.nav-group');
+                if (group) {
+                    group.classList.toggle('expanded');
+                }
+                return;
+            }
+
+            navItems.forEach(n => n.classList.remove('active'));
+            item.classList.add('active');
+
+            const target = item.getAttribute('data-target');
+            if (target) {
+                viewSections.forEach(v => v.classList.remove('active'));
+                const targetSection = document.getElementById(target);
+                if (targetSection) {
+                    targetSection.classList.add('active');
+                }
+
+                // Update Header Title
+                const span = item.querySelector('span:not(.material-symbols-outlined)');
+                if (span) {
+                    headerTitle.textContent = span.textContent;
+                }
+
+                const createUserBtn = document.getElementById('open-create-user-modal');
+                if (createUserBtn) {
+                    createUserBtn.style.display = target === 'users' ? 'flex' : 'none';
+                }
+
+                if (target === 'reports') {
+                    initReportsPage();
+                }
+
+                if (target === 'settings') {
+                    fetchSystemSettings();
+                }
+            }
+        });
+    });
+
+    // Schedule Modal Logic
+    const scheduleModal = document.getElementById('upload-schedule-modal');
+    const openScheduleModalBtn = document.getElementById('open-upload-schedule-modal');
+    const closeScheduleModalBtns = document.querySelectorAll('.close-schedule-modal, .close-schedule-modal-btn');
+
+    const quickUploadBtn = document.getElementById('quick-action-upload-schedule');
+    const quickCreateBtn = document.getElementById('quick-action-create-schedule');
+    const quickReportBtn = document.getElementById('quick-action-generate-report');
+    const sectionUploadBtn = document.getElementById('section-action-upload-schedule');
+
+    const openScheduleModalHandler = async () => {
+        if (scheduleModal) scheduleModal.classList.add('show');
+        await populateScheduleDropdowns();
+    };
+
+    if (openScheduleModalBtn) openScheduleModalBtn.addEventListener('click', openScheduleModalHandler);
+    if (quickUploadBtn) quickUploadBtn.addEventListener('click', openScheduleModalHandler);
+    if (quickCreateBtn) quickCreateBtn.addEventListener('click', () => {
+        if (typeof openCreateScheduleModalHandler === 'function') openCreateScheduleModalHandler();
+    });
+    if (quickReportBtn) quickReportBtn.addEventListener('click', () => {
+        const reportNavItem = document.querySelector('.nav-item[data-target="reports"]');
+        if (reportNavItem) reportNavItem.click();
+    });
+    if (sectionUploadBtn) sectionUploadBtn.addEventListener('click', openScheduleModalHandler);
+
+    closeScheduleModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (scheduleModal) scheduleModal.classList.remove('show');
+        });
+    });
+
+    window.addEventListener('click', (e) => {
+        if (scheduleModal && e.target === scheduleModal) {
+            scheduleModal.classList.remove('show');
+        }
+    });
+
+    // Digital Schedule Editor Logic
+    const digitalEditorPage = document.getElementById('digital-schedule-editor-page');
+    const editorTitle = document.getElementById('editor-schedule-title');
+    const digitalScheduleBody = document.getElementById('digital-schedule-body');
+    const closeEditorBtns = document.querySelectorAll('.close-editor-modal, .close-editor-modal-btn');
+
+    let currentEditingSchedule = null;
+
+    const openDigitalScheduleEditor = (scheduleId) => {
+        // Find the schedule in the global allSchedules array
+        const s = allSchedules.find(item => item.id === scheduleId);
+        currentEditingSchedule = s;
+        if (s && editorTitle) {
+            editorTitle.textContent = `Schedule: ${s.title || 'Digital Template'}`;
+        }
+
+        if (digitalEditorPage) {
+            viewSections.forEach(v => v.classList.remove('active'));
+            digitalEditorPage.classList.add('active');
+        }
+        generateDigitalScheduleTable();
+    };
+    window.openDigitalScheduleEditor = openDigitalScheduleEditor;
+
+    function parseCourseData(rawVal) {
+        if (!rawVal) return { title: '', type: 'Lec' };
+        if (rawVal.includes(' | ')) {
+            const parts = rawVal.split(' | ');
+            return { title: parts[0], type: parts[1] };
+        }
+        return { title: rawVal, type: 'Lec' };
+    }
+
+    function generateDigitalScheduleTable() {
+        if (!digitalScheduleBody) return;
+
+        const timeSlots = [
+            "2:00 - 3:45",
+            "3:50 - 6:20",
+            "7:35 - 9:20",
+            "9:25 - 12:05"
+        ];
+        const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+
+        let html = '';
+        const savedContent = currentEditingSchedule ? (currentEditingSchedule.content || {}) : {};
+
+        days.forEach((dayName, dayIndex) => {
+            let rowHtml = `<tr>\n                    <td style="font-weight: 600; background: #f8fafc;">${dayName}</td>`;
+            timeSlots.forEach((time, slotIndex) => {
+                const rawVal = savedContent[`${slotIndex}-${dayIndex}`];
+                let cellHtml = '';
+                if (rawVal) {
+                    const parsed = parseCourseData(rawVal);
+                    cellHtml = `
+                        <div class="course-name" style="font-size: 0.8rem; font-weight: 600; color: var(--primary); line-height: 1.2; margin-bottom: 4px;">${parsed.title}</div>
+                        <span class="course-type-tag badge" onclick="event.stopPropagation(); window.toggleCourseType(this);" style="cursor: pointer; display: inline-block; background: ${parsed.type === 'Lec' ? '#e0e7ff' : '#dcfce7'}; color: ${parsed.type === 'Lec' ? '#3730a3' : '#166534'}; padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;">${parsed.type}</span>
+                    `;
+                }
+                rowHtml += `\n                    <td onclick="openCoursePicker(this)" style="cursor: pointer; position: relative; min-height: 50px; height: 50px; padding: 10px; vertical-align: top;" class="schedule-slot" data-slot="${slotIndex}-${dayIndex}">${cellHtml}</td>`;
+            });
+            rowHtml += `\n                </tr>`;
+            html += rowHtml;
+        });
+        digitalScheduleBody.innerHTML = html;
+    }
+
+    window.toggleCourseType = function (tagEl) {
+        const currentType = tagEl.innerText.trim();
+        if (currentType === 'Lec') {
+            tagEl.innerText = 'Lab';
+            tagEl.style.background = '#dcfce7';
+            tagEl.style.color = '#166534';
+        } else {
+            tagEl.innerText = 'Lec';
+            tagEl.style.background = '#e0e7ff';
+            tagEl.style.color = '#3730a3';
+        }
+    };
+
+    async function saveDigitalScheduleContent() {
+        if (!currentEditingSchedule) return;
+
+        const btn = document.getElementById('save-digital-schedule-btn');
+        const originalHtml = btn.innerHTML;
+        btn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 1.1rem; animation: spin 2s linear infinite;">sync</span> Saving...';
+        btn.disabled = true;
+
+        try {
+            const slots = document.querySelectorAll('.schedule-slot');
+            const content = {};
+            slots.forEach(slot => {
+                const slotKey = slot.dataset.slot;
+                const courseNameEl = slot.querySelector('.course-name');
+                const courseTypeEl = slot.querySelector('.course-type-tag');
+                if (courseNameEl) {
+                    const courseName = courseNameEl.innerText.trim();
+                    const courseType = courseTypeEl ? courseTypeEl.innerText.trim() : 'Lec';
+                    content[slotKey] = `${courseName} | ${courseType}`;
+                } else if (slot.innerText.trim()) {
+                    content[slotKey] = slot.innerText.trim();
+                }
+            });
+
+            const response = await authFetch(`${API_BASE_URL}/schedules/${currentEditingSchedule.id}/content`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content })
+            });
+
+            const result = await response.json();
+            if (result.success) {
+                alert('Schedule saved successfully');
+                // Update local data
+                currentEditingSchedule.content = content;
+                fetchSchedules(); // Refresh lists
+            } else {
+                alert('Error saving schedule: ' + result.message);
+            }
+        } catch (error) {
+            console.error('Error saving digital schedule:', error);
+            alert('Failed to save schedule');
+        } finally {
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+        }
+    }
+
+    const saveBtn = document.getElementById('save-digital-schedule-btn');
+    if (saveBtn) {
+        saveBtn.onclick = saveDigitalScheduleContent;
+    }
+
+    async function openCoursePicker(cell) {
+        if (!currentEditingSchedule) return;
+
+        // Create or get course picker element
+        let picker = document.getElementById('course-slot-picker');
+        if (!picker) {
+            picker = document.createElement('div');
+            picker.id = 'course-slot-picker';
+            picker.style.cssText = `
+                position: fixed;
+                background: white;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+                z-index: 10000;
+                width: 250px;
+                padding: 10px;
+                display: none;
+            `;
+            document.body.appendChild(picker);
+        }
+
+        // Fetch courses for this specific context
+        const deptId = currentEditingSchedule.departments && currentEditingSchedule.departments.length > 0 ? currentEditingSchedule.departments[0] : '';
+        // Note: Departments in currentEditingSchedule might be names if we didn't store IDs. 
+        // Let's resolve the ID if needed.
+        let actualDeptId = deptId;
+        const foundDept = allDepartments.find(d => d.name === deptId || d.id === deptId);
+        if (foundDept) actualDeptId = foundDept.id;
+
+        const year = currentEditingSchedule.academic_years && currentEditingSchedule.academic_years.length > 0 ? currentEditingSchedule.academic_years[0] : '';
+        const semester = currentEditingSchedule.semester || '';
+
+        picker.innerHTML = '<div style="padding: 10px; text-align: center; color: var(--text-muted);">Loading courses...</div>';
+
+        // Positioning
+        const rect = cell.getBoundingClientRect();
+        picker.style.top = `${rect.bottom + window.scrollY + 5}px`;
+        picker.style.left = `${rect.left + window.scrollX}px`;
+        picker.style.display = 'block';
+
+        try {
+            const queryParams = new URLSearchParams({
+                department_id: actualDeptId,
+                year: year,
+                semester: semester
+            });
+            const response = await authFetch(`${API_BASE_URL}/courses?${queryParams}`);
+            const result = await response.json();
+
+            if (result.success && result.data.length > 0) {
+                let pickerHtml = `
+                    <div style="margin-bottom: 8px; font-weight: 600; font-size: 0.8rem; color: var(--text-muted); padding: 0 5px;">Select Course</div>
+                    <div class="picker-list" style="max-height: 200px; overflow-y: auto;">
+                `;
+                result.data.forEach(course => {
+                    const escapedTitle = course.title.replace(/'/g, "\\'");
+                    pickerHtml += `
+                            <div class="picker-item" style="padding: 8px 12px; cursor: pointer; border-radius: 8px; font-size: 0.9rem; margin-bottom: 2px;" 
+                                 onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='white'"
+                                 onclick="selectCourseForCell('${escapedTitle}', this.parentElement.parentElement.targetCell)">
+                                <div style="font-weight: 600;">${course.title}</div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted);">${course.course_code}</div>
+                            </div>
+                        `;
+                });
+                pickerHtml += '</div>';
+                picker.innerHTML = pickerHtml;
+            } else {
+                picker.innerHTML = `
+                    <div style="padding: 10px; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
+                        No courses found for ${currentEditingSchedule.title || 'this section'}
+                        <div style="margin-top: 10px;">
+                            <button class="btn btn-secondary btn-sm" style="width: 100%;" onclick="this.parentElement.parentElement.style.display='none'">Close</button>
+                        </div>
+                    </div>`;
+            }
+            picker.targetCell = cell;
+        } catch (error) {
+            console.error('Error fetching courses for picker:', error);
+            picker.innerHTML = '<div style="padding: 10px; text-align: center; color: #ef4444;">Error loading courses</div>';
+        }
+
+        // Close on click outside
+        const closePicker = (e) => {
+            if (!picker.contains(e.target) && e.target !== cell) {
+                picker.style.display = 'none';
+                document.removeEventListener('click', closePicker);
+            }
+        };
+        setTimeout(() => document.addEventListener('click', closePicker), 10);
+    }
+
+    function selectCourseForCell(courseTitle, cell) {
+        if (!cell) return;
+        if (courseTitle) {
+            cell.innerHTML = `
+                <div class="course-name" style="font-size: 0.8rem; font-weight: 600; color: var(--primary); line-height: 1.2; margin-bottom: 4px;">${courseTitle}</div>
+                <span class="course-type-tag badge" onclick="event.stopPropagation(); window.toggleCourseType(this);" style="cursor: pointer; display: inline-block; background: #e0e7ff; color: #3730a3; padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;">Lec</span>
+            `;
+        } else {
+            cell.innerHTML = '';
+        }
+        const picker = document.getElementById('course-slot-picker');
+        if (picker) picker.style.display = 'none';
+    }
+    window.selectCourseForCell = selectCourseForCell;
+    window.openCoursePicker = openCoursePicker;
+
+    closeEditorBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (digitalEditorPage) {
+                digitalEditorPage.classList.remove('active');
+                const schedulesSection = document.getElementById('schedules');
+                if (schedulesSection) schedulesSection.classList.add('active');
+            }
+        });
+    });
+
+    const uploadScheduleForm = document.getElementById('upload-schedule-form');
+    const scheduleDropZone = document.getElementById('schedule-drop-zone');
+    const scheduleFileInput = document.getElementById('actual-schedule-file');
+    const scheduleFileName = document.getElementById('schedule-file-name');
+
+    if (scheduleDropZone && scheduleFileInput) {
+        scheduleDropZone.addEventListener('click', () => scheduleFileInput.click());
+
+        scheduleFileInput.addEventListener('change', () => {
+            const file = scheduleFileInput.files[0];
+            if (file) {
+                scheduleFileName.textContent = file.name;
+                scheduleFileName.style.color = 'var(--primary)';
+                scheduleDropZone.style.borderColor = 'var(--primary)';
+                scheduleDropZone.style.background = 'rgba(48, 86, 211, 0.05)';
+            }
+        });
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            scheduleDropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            scheduleDropZone.addEventListener(eventName, () => {
+                scheduleDropZone.style.borderColor = 'var(--primary)';
+                scheduleDropZone.style.background = 'rgba(48, 86, 211, 0.05)';
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            scheduleDropZone.addEventListener(eventName, () => {
+                if (!scheduleFileInput.files.length) {
+                    scheduleDropZone.style.borderColor = '#cbd5e1';
+                    scheduleDropZone.style.background = '#f8fafc';
+                }
+            });
+        });
+
+        scheduleDropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length) {
+                scheduleFileInput.files = files;
+                const file = files[0];
+                scheduleFileName.textContent = file.name;
+                scheduleFileName.style.color = 'var(--primary)';
+            }
+        });
+    }
+
+    if (uploadScheduleForm) {
+        uploadScheduleForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const submitBtn = document.getElementById('submit-schedule-btn');
+            const progressContainer = document.getElementById('upload-progress-container');
+            const progressBar = document.getElementById('upload-progress-bar');
+            const progressPercent = document.getElementById('upload-percentage');
+            const statusText = document.getElementById('upload-status-text');
+
+            const formData = new FormData();
+            formData.append('type', document.getElementById('schedule-type-input').value);
+
+            // Get selected academic years
+            const years = Array.from(document.querySelectorAll('input[name="academic_year"]:checked')).map(cb => cb.value);
+            formData.append('academic_years', JSON.stringify(years));
+
+            // Get selected faculties and departments from our tags/state
+            formData.append('faculties', JSON.stringify(selectedScheduleFaculties));
+            formData.append('departments', JSON.stringify(selectedScheduleDepartments));
+
+            const fileItem = scheduleFileInput.files[0];
+            if (!fileItem) {
+                alert('Please select a file to upload');
+                return;
+            }
+            formData.append('file', fileItem);
+
+            try {
+                submitBtn.disabled = true;
+                progressContainer.style.display = 'block';
+                statusText.textContent = 'Uploading...';
+
+                // We use XMLHttpRequest to track progress since fetch doesn't support it easily
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', `${API_BASE_URL}/schedules/upload`, true);
+                xhr.setRequestHeader('Authorization', `Bearer ${localStorage.getItem('token')}`);
+
+                xhr.upload.onprogress = (event) => {
+                    if (event.lengthComputable) {
+                        const percent = Math.round((event.loaded / event.total) * 100);
+                        progressBar.style.width = percent + '%';
+                        progressPercent.textContent = percent + '%';
+                    }
+                };
+
+                xhr.onload = function () {
+                    const response = JSON.parse(xhr.responseText);
+                    if (xhr.status >= 200 && xhr.status < 300 && response.success) {
+                        statusText.textContent = 'Completed!';
+                        statusText.style.color = '#16a34a';
+                        setTimeout(() => {
+                            if (scheduleModal) scheduleModal.classList.remove('show');
+                            uploadScheduleForm.reset();
+                            progressContainer.style.display = 'none';
+                            submitBtn.disabled = false;
+
+                            // Reset file UI
+                            scheduleFileName.textContent = 'Supported: .xlsx, .docx, .pdf';
+                            scheduleFileName.style.color = 'var(--text-muted)';
+                            scheduleDropZone.style.borderColor = '#cbd5e1';
+                            scheduleDropZone.style.background = '#f8fafc';
+
+                            // Refresh schedules list
+                            fetchSchedules();
+
+                            // Trigger dashboard update if needed
+                            updateDashboardStats();
+                        }, 1500);
+                    } else {
+                        throw new Error(response.message || 'Upload failed');
+                    }
+                };
+
+                xhr.onerror = function () {
+                    throw new Error('Network error during upload');
+                };
+
+                xhr.send(formData);
+
+            } catch (error) {
+                console.error('Upload Error:', error);
+                alert('Failed to upload schedule: ' + error.message);
+                submitBtn.disabled = false;
+                progressContainer.style.display = 'none';
+            }
+        });
+    }
+
+    // Create Schedule Modal Logic
+    const createScheduleModal = document.getElementById('create-schedule-modal');
+    const openCreateScheduleModalBtn = document.getElementById('open-create-schedule-modal');
+    const closeCreateScheduleModalBtns = document.querySelectorAll('.close-create-schedule-modal, .close-create-schedule-modal-btn');
+
+    const openCreateScheduleModalHandler = async () => {
+        if (createScheduleModal) createScheduleModal.classList.add('show');
+
+        // Progressive disclosure: Show only if previous value is set
+        const faculty = document.getElementById('create-schedule-faculty-input').value;
+        const dept = document.getElementById('create-schedule-department-input').value;
+        const year = document.getElementById('create-schedule-year-input').value;
+        const sem = document.getElementById('create-schedule-semester-input').value;
+
+        document.getElementById('create-schedule-department-wrapper').style.display = faculty ? 'block' : 'none';
+        document.getElementById('create-schedule-year-wrapper').style.display = dept ? 'block' : 'none';
+        document.getElementById('create-schedule-semester-wrapper').style.display = year ? 'block' : 'none';
+        document.getElementById('create-schedule-section-wrapper').style.display = sem ? 'block' : 'none';
+
+        await populateCreateScheduleDropdowns();
+    };
+
+    if (openCreateScheduleModalBtn) openCreateScheduleModalBtn.addEventListener('click', openCreateScheduleModalHandler);
+
+    closeCreateScheduleModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (createScheduleModal) createScheduleModal.classList.remove('show');
+        });
+    });
+
+    window.addEventListener('click', (e) => {
+        if (createScheduleModal && e.target === createScheduleModal) {
+            createScheduleModal.classList.remove('show');
+        }
+    });
+
+    const createScheduleForm = document.getElementById('create-schedule-form');
+    if (createScheduleForm) {
+        createScheduleForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const submitBtn = document.getElementById('submit-create-schedule-btn');
+            const year = document.getElementById('create-schedule-year-input').value;
+            const semester = document.getElementById('create-schedule-semester-input').value;
+            const section = document.getElementById('create-schedule-section-input').value;
+            const deptName = selectedCreateScheduleDepartments.length > 0 ? selectedCreateScheduleDepartments[0] : 'Unknown Dept';
+
+            // Auto-generate title: "department + year + semester + section"
+            const generatedTitle = `${deptName} - Year ${year} - Sem ${semester} - Section ${section}`;
+
+            try {
+                submitBtn.disabled = true;
+
+                const formData = new FormData();
+                formData.append('title', generatedTitle);
+                formData.append('type', 'class'); // Always class schedule
+                formData.append('academic_years', JSON.stringify([year]));
+                formData.append('faculties', JSON.stringify(selectedCreateScheduleFaculties));
+                formData.append('departments', JSON.stringify(selectedCreateScheduleDepartments));
+                formData.append('sections', JSON.stringify([section]));
+                formData.append('semester', semester);
+
+                const response = await authFetch(`${API_BASE_URL}/schedules/upload`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    alert('Schedule created successfully!');
+                    // Keep the form values for creating the next one (e.g. next section)
+                    // We only close the modal if they want to, but here we'll keep it open 
+                    // or just not reset so they can see what they did.
+                    // For now, let's just NOT reset and NOT close automatically, or close and reopen with same values.
+                    // User said "remember", implying they might want to stay or reopen later.
+                    // Let's NOT reset.
+                    fetchSchedules();
+                } else {
+                    throw new Error(result.message);
+                }
+            } catch (error) {
+                alert('Error creating schedule: ' + error.message);
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+    }
+
+    function renderTags(tagsArray, containerId, type) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.innerHTML = '';
+        tagsArray.forEach(tagText => {
+            let displayName = tagText;
+            // Handle both regular and create variants
+            const isFaculty = type === 'faculty' || type === 'create-faculty';
+            const isDept = type === 'department' || type === 'create-department';
+
+            if (isFaculty && tagText !== 'All Faculties') {
+                const found = allFaculties.find(af => af.id == tagText || af.name == tagText);
+                if (found) displayName = found.name;
+            } else if (isDept && tagText !== 'All Departments') {
+                const found = allDepartments.find(ad => ad.id == tagText || ad.name == tagText);
+                if (found) displayName = found.name;
+            }
+
+            const tagEl = document.createElement('span');
+            tagEl.style.cssText = 'display: inline-flex; align-items: center; background: rgba(48, 86, 211, 0.1); color: var(--primary); padding: 5px 12px; border-radius: 12px; font-size: 0.85rem; font-weight: 500; border: 1px solid rgba(48, 86, 211, 0.2);';
+            tagEl.innerHTML = `
+                ${displayName}
+                <span class="material-symbols-outlined" style="font-size: 1rem; margin-left: 6px; cursor: pointer;">close</span>
+            `;
+            tagEl.querySelector('.material-symbols-outlined').addEventListener('click', () => {
+                removeTag(tagText, type);
+            });
+            container.appendChild(tagEl);
+        });
+    }
+
+    async function updateScheduleDepartmentsList() {
+        const deptSelect = document.getElementById('schedule-department-input');
+        if (!deptSelect) return;
+
+        deptSelect.innerHTML = '<option value="Loading...">Loading Departments...</option>';
+
+        if (!allDepartments || allDepartments.length === 0) {
+            await fetchDepartments();
+        }
+
+        deptSelect.innerHTML = '<option value="All Departments">All Departments</option>';
+        if (Array.isArray(allDepartments) && allDepartments.length > 0) {
+            let filteredDepts = allDepartments;
+            if (selectedScheduleFaculties.length > 0 && !selectedScheduleFaculties.includes('All Faculties')) {
+                // Ensure faculty_name comparison is robust
+                filteredDepts = allDepartments.filter(d =>
+                    d.faculty_name && selectedScheduleFaculties.includes(d.faculty_name)
+                );
+            }
+
+            filteredDepts.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.name || d.id;
+                opt.textContent = d.name;
+                deptSelect.appendChild(opt);
+            });
+        }
+
+        if (selectedScheduleFaculties.length > 0 && !selectedScheduleFaculties.includes('All Faculties')) {
+            const validDeptNames = ['All Departments', ...allDepartments
+                .filter(d => d.faculty_name && selectedScheduleFaculties.includes(d.faculty_name))
+                .map(d => d.name || d.id)];
+            selectedScheduleDepartments = selectedScheduleDepartments.filter(dept => validDeptNames.includes(dept));
+            renderTags(selectedScheduleDepartments, 'schedule-department-tags', 'department');
+            setupSearchableSelect('schedule-department-container', false, true);
+        }
+    }
+
+    function removeTag(tagText, type) {
+        if (type === 'faculty') {
+            selectedScheduleFaculties = selectedScheduleFaculties.filter(v => v !== tagText);
+            const facSelect = document.getElementById('schedule-faculty-input');
+            if (selectedScheduleFaculties.length === 0) {
+                if (facSelect) facSelect.value = 'All Faculties';
+                selectedScheduleFaculties = ['All Faculties'];
+            }
+            renderTags(selectedScheduleFaculties, 'schedule-faculty-tags', 'faculty');
+            updateScheduleDepartmentsList();
+        } else if (type === 'department') {
+            selectedScheduleDepartments = selectedScheduleDepartments.filter(v => v !== tagText);
+            const deptSelect = document.getElementById('schedule-department-input');
+            if (selectedScheduleDepartments.length === 0) {
+                if (deptSelect) deptSelect.value = 'All Departments';
+                selectedScheduleDepartments = ['All Departments'];
+            }
+            renderTags(selectedScheduleDepartments, 'schedule-department-tags', 'department');
+        } else if (type === 'create-faculty') {
+            selectedCreateScheduleFaculties = selectedCreateScheduleFaculties.filter(v => v !== tagText);
+            const facSelect = document.getElementById('create-schedule-faculty-input');
+            if (selectedCreateScheduleFaculties.length === 0) {
+                if (facSelect) facSelect.value = 'All Faculties';
+                selectedCreateScheduleFaculties = ['All Faculties'];
+            }
+            renderTags(selectedCreateScheduleFaculties, 'create-schedule-faculty-tags', 'create-faculty');
+            updateCreateScheduleDepartmentsList();
+        } else if (type === 'create-department') {
+            selectedCreateScheduleDepartments = selectedCreateScheduleDepartments.filter(v => v !== tagText);
+            const deptSelect = document.getElementById('create-schedule-department-input');
+            if (selectedCreateScheduleDepartments.length === 0) {
+                if (deptSelect) deptSelect.value = 'All Departments';
+                selectedCreateScheduleDepartments = ['All Departments'];
+            }
+            renderTags(selectedCreateScheduleDepartments, 'create-schedule-department-tags', 'create-department');
+        }
+    }
+
+    async function populateScheduleDropdowns() {
+        const facSelect = document.getElementById('schedule-faculty-input');
+        if (facSelect) {
+            facSelect.innerHTML = '<option value="Loading...">Loading Faculties...</option>';
+
+            if (!allFaculties || allFaculties.length === 0) {
+                await fetchFaculties();
+            }
+
+            facSelect.innerHTML = '<option value="All Faculties">All Faculties</option>';
+            if (Array.isArray(allFaculties) && allFaculties.length > 0) {
+                allFaculties.forEach(f => {
+                    const opt = document.createElement('option');
+                    opt.value = f.name || f.id;
+                    opt.textContent = f.name;
+                    facSelect.appendChild(opt);
+                });
+            }
+            facSelect.value = "All Faculties";
+        }
+
+        selectedScheduleFaculties = [];
+        selectedScheduleDepartments = [];
+        await updateScheduleDepartmentsList();
+        renderTags(selectedScheduleFaculties, 'schedule-faculty-tags', 'faculty');
+        renderTags(selectedScheduleDepartments, 'schedule-department-tags', 'department');
+
+        setupSearchableSelect('schedule-faculty-container', false, true);
+        setupSearchableSelect('schedule-department-container', false, true);
+    }
+    window.populateScheduleDropdowns = populateScheduleDropdowns;
+
+    const facSelect = document.getElementById('schedule-faculty-input');
+    if (facSelect) {
+        facSelect.addEventListener('change', (e) => {
+            const val = e.target.value;
+            if (val && !selectedScheduleFaculties.includes(val)) {
+                if (val === 'All Faculties') {
+                    selectedScheduleFaculties = ['All Faculties'];
+                } else {
+                    selectedScheduleFaculties = selectedScheduleFaculties.filter(v => v !== 'All Faculties');
+                    selectedScheduleFaculties.push(val);
+                }
+                renderTags(selectedScheduleFaculties, 'schedule-faculty-tags', 'faculty');
+                updateScheduleDepartmentsList();
+            }
+        });
+    }
+
+    const deptSelect = document.getElementById('schedule-department-input');
+    if (deptSelect) {
+        deptSelect.addEventListener('change', (e) => {
+            const val = e.target.value;
+            if (val && !selectedScheduleDepartments.includes(val)) {
+                if (val === 'All Departments') {
+                    selectedScheduleDepartments = ['All Departments'];
+                } else {
+                    selectedScheduleDepartments = selectedScheduleDepartments.filter(v => v !== 'All Departments');
+                    selectedScheduleDepartments.push(val);
+                }
+                renderTags(selectedScheduleDepartments, 'schedule-department-tags', 'department');
+            }
+        });
+    }
+
+    // 2. Dashboard Stats Updater
+    // Create Schedule Dropdown Logic
+    async function populateCreateScheduleDropdowns() {
+        const facSelect = document.getElementById('create-schedule-faculty-input');
+        if (facSelect) {
+            facSelect.innerHTML = '<option value="Loading...">Loading Faculties...</option>';
+            if (!allFaculties || allFaculties.length === 0) await fetchFaculties();
+
+            facSelect.innerHTML = '<option value="" disabled selected hidden>Select Faculty</option>';
+            allFaculties.forEach(f => {
+                const opt = document.createElement('option');
+                opt.value = f.name;
+                opt.textContent = f.name;
+                facSelect.appendChild(opt);
+            });
+        }
+        selectedCreateScheduleFaculties = [];
+        selectedCreateScheduleDepartments = [];
+    }
+
+    async function updateCreateScheduleDepartmentsList() {
+        const deptSelect = document.getElementById('create-schedule-department-input');
+        if (!deptSelect) return;
+
+        deptSelect.innerHTML = '<option value="" disabled selected hidden>Select Department</option>';
+        if (Array.isArray(allDepartments) && allDepartments.length > 0) {
+            let filteredDepts = allDepartments;
+            if (selectedCreateScheduleFaculties.length > 0) {
+                filteredDepts = allDepartments.filter(d =>
+                    d.faculty_name && selectedCreateScheduleFaculties.includes(d.faculty_name)
+                );
+            }
+            filteredDepts.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.name;
+                opt.textContent = d.name;
+                deptSelect.appendChild(opt);
+            });
+        }
+    }
+
+    const createFacInput = document.getElementById('create-schedule-faculty-input');
+    const createDeptWrapper = document.getElementById('create-schedule-department-wrapper');
+    const createYearWrapper = document.getElementById('create-schedule-year-wrapper');
+    const createSemesterWrapper = document.getElementById('create-schedule-semester-wrapper');
+    const createSectionWrapper = document.getElementById('create-schedule-section-wrapper');
+
+    if (createFacInput) {
+        createFacInput.addEventListener('change', async (e) => {
+            const val = e.target.value;
+            if (val) {
+                selectedCreateScheduleFaculties = [val];
+                await updateCreateScheduleDepartmentsList();
+                // Show department
+                createDeptWrapper.style.display = 'block';
+                // Hide subsequent
+                createYearWrapper.style.display = 'none';
+                createSemesterWrapper.style.display = 'none';
+                createSectionWrapper.style.display = 'none';
+                // Reset subsequent values
+                document.getElementById('create-schedule-department-input').value = "";
+                document.getElementById('create-schedule-year-input').value = "";
+                document.getElementById('create-schedule-semester-input').value = "";
+                document.getElementById('create-schedule-section-input').value = "";
+            }
+        });
+    }
+
+    async function updateCreateScheduleSectionsList() {
+        if (selectedCreateScheduleDepartments.length === 0) return;
+        const deptName = selectedCreateScheduleDepartments[0];
+        const dept = allDepartments.find(d => d.name === deptName);
+        if (!dept) return;
+
+        const sectionSelect = document.getElementById('create-schedule-section-input');
+        if (!sectionSelect) return;
+
+        sectionSelect.innerHTML = '<option value="" disabled selected hidden>Loading...</option>';
+        try {
+            const response = await authFetch(`${API_BASE_URL}/departments/${dept.id}/sections`);
+            const result = await response.json();
+            if (result.success) {
+                sectionSelect.innerHTML = '<option value="" disabled selected hidden>Select Section</option>';
+                if (result.data.length > 0) {
+                    result.data.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s;
+                        opt.textContent = s.startsWith('Section') ? s : `Section ${s}`;
+                        sectionSelect.appendChild(opt);
+                    });
+                } else {
+                    sectionSelect.innerHTML = '<option value="" disabled selected hidden>No sections found</option>';
+                }
+            }
+        } catch (error) {
+            console.error('Error fetching sections:', error);
+            sectionSelect.innerHTML = '<option value="" disabled selected hidden>Error loading sections</option>';
+        }
+    }
+
+    const createDeptInput = document.getElementById('create-schedule-department-input');
+    if (createDeptInput) {
+        createDeptInput.addEventListener('change', async (e) => {
+            const val = e.target.value;
+            if (val) {
+                selectedCreateScheduleDepartments = [val];
+                // Prefetch sections
+                await updateCreateScheduleSectionsList();
+                // Show year
+                createYearWrapper.style.display = 'block';
+                // Hide subsequent
+                createSemesterWrapper.style.display = 'none';
+                createSectionWrapper.style.display = 'none';
+                // Reset subsequent
+                document.getElementById('create-schedule-year-input').value = "";
+                document.getElementById('create-schedule-semester-input').value = "";
+                document.getElementById('create-schedule-section-input').value = "";
+            }
+        });
+    }
+
+    const createYearInput = document.getElementById('create-schedule-year-input');
+    if (createYearInput) {
+        createYearInput.addEventListener('change', (e) => {
+            if (e.target.value) {
+                // Show semester
+                createSemesterWrapper.style.display = 'block';
+                // Hide section
+                createSectionWrapper.style.display = 'none';
+                // Reset subsequent
+                document.getElementById('create-schedule-semester-input').value = "";
+                document.getElementById('create-schedule-section-input').value = "";
+            }
+        });
+    }
+
+    const createSemesterInput = document.getElementById('create-schedule-semester-input');
+    if (createSemesterInput) {
+        createSemesterInput.addEventListener('change', (e) => {
+            if (e.target.value) {
+                // Show section
+                createSectionWrapper.style.display = 'block';
+                // Reset section
+                document.getElementById('create-schedule-section-input').value = "";
+            }
+        });
+    }
+
+    async function updateDashboardStats() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/system/stats`);
+            const result = await response.json();
+            if (result.success) {
+                const stats = result.data;
+
+                // Update by ID for precision
+                const totalUsersValue = document.getElementById('total-users-value');
+                if (totalUsersValue) totalUsersValue.textContent = stats.totalUsers.toLocaleString();
+
+                const activeUsersValue = document.getElementById('active-users-value');
+                if (activeUsersValue) {
+                    activeUsersValue.innerHTML = `${stats.activeSessions} <span style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">users online now</span>`;
+                }
+
+                // Update storage usage
+                updateDiskStorage(stats.storage);
+
+                // Update Sector breakdown chart
+                updateChartsWithData(stats.deptBreakdown);
+
+                // Update Engagement Chart with real data
+                if (stats.engagement && typeof engagementChartInstance !== 'undefined' && engagementChartInstance) {
+                    chartDataMap.day = stats.engagement.day;
+                    chartDataMap.week = stats.engagement.week;
+                    chartDataMap.month = stats.engagement.month;
+
+                    const activeToggle = document.querySelector('.toggle-btn.active');
+                    const range = activeToggle ? activeToggle.getAttribute('data-range') : 'day';
+                    const selectedData = chartDataMap[range];
+
+                    engagementChartInstance.data.labels = selectedData.labels;
+                    engagementChartInstance.data.datasets[0].data = selectedData.data;
+                    engagementChartInstance.update();
+                }
+
+                // --- Update Reports Section Analytics ---
+                const reportCompletionText = document.getElementById('report-completion-text');
+                if (reportCompletionText) {
+                    const rate = stats.completionRate || 0;
+                    reportCompletionText.textContent = rate + '%';
+                    const bar = document.getElementById('report-completion-bar');
+                    if (bar) bar.style.width = rate + '%';
+                }
+
+                const reportActiveUsersText = document.getElementById('report-active-users-text');
+                if (reportActiveUsersText) {
+                    const activePercent = stats.totalUsers > 0 ? Math.round((stats.activeSessions / stats.totalUsers) * 100) : 0;
+                    reportActiveUsersText.textContent = activePercent + '%';
+                    const bar = document.getElementById('report-active-users-bar');
+                    if (bar) bar.style.width = activePercent + '%';
+                }
+            }
+        } catch (error) {
+            console.error('Error updating stats:', error);
+        }
+    }
+
+    // Dynamic Disk Storage Updater
+    const updateDiskStorage = (data = null) => {
+        const USED_STORAGE_GB = data ? data.usedGB : 340;
+        const TOTAL_STORAGE_GB = data ? data.totalGB : 500;
+
+        const percentage = Math.round((USED_STORAGE_GB / TOTAL_STORAGE_GB) * 100);
+
+        const diskPercentageEl = document.getElementById('disk-percentage');
+        const diskProgressEl = document.getElementById('disk-progress');
+        const diskTextEl = document.getElementById('disk-text');
+
+        // Update dashboard-wide if elements exist
+        if (diskPercentageEl && diskProgressEl && diskTextEl) {
+            diskPercentageEl.textContent = `${percentage}%`;
+            diskProgressEl.style.width = `${percentage}%`;
+            diskTextEl.textContent = `${USED_STORAGE_GB}GB / ${TOTAL_STORAGE_GB}GB Used`;
+
+            const breakdownEl = document.getElementById('storage-breakdown');
+            if (breakdownEl && data) {
+                breakdownEl.textContent = `Assessments: ${data.assessmentsGB}GB | Materials: ${data.othersGB}GB`;
+            }
+        }
+
+        // Also update settings section stat card if it exists
+        const settingsStorageText = document.getElementById('settings-storage-text');
+        if (settingsStorageText) {
+            settingsStorageText.textContent = `${USED_STORAGE_GB} GB / ${TOTAL_STORAGE_GB} GB (${percentage}%)`;
+            const settingsBar = document.getElementById('settings-storage-bar');
+            if (settingsBar) settingsBar.style.width = `${percentage}%`;
+        }
+    };
+
+    updateDiskStorage();
+
+    // 3. User Data & Pagination Logic
+    let filteredUsers = [];
+    let currentPage = 1;
+    const itemsPerPage = 10;
+
+    const searchInput = document.getElementById('user-search');
+    const roleFilter = document.getElementById('role-filter');
+    const statusFilter = document.getElementById('status-filter');
+    const usersTableBody = document.getElementById('users-table-body');
+    const paginationText = document.getElementById('pagination-text');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+
+    // Dashboard Click Listeners
+    const totalUsersCard = document.getElementById('total-users-card');
+    const activeUsersCard = document.getElementById('active-users-card');
+
+    if (totalUsersCard) {
+        totalUsersCard.addEventListener('click', () => {
+            const usersTab = document.querySelector('.nav-item[data-target="users"]');
+            if (usersTab) {
+                usersTab.click();
+                if (statusFilter) statusFilter.value = 'all';
+                if (searchInput) searchInput.value = '';
+                filterUsers();
+            }
+        });
+    }
+
+    // Online Users Modal Logic
+    const onlineUsersModal = document.getElementById('online-users-modal');
+    const onlineUsersTableBody = document.getElementById('online-users-table-body');
+    const onlineUsersEmpty = document.getElementById('online-users-empty');
+    const onlineCountFooter = document.getElementById('online-count-footer');
+    const closeOnlineModalBtns = document.querySelectorAll('.close-online-users-modal, .close-online-users-modal-btn');
+
+    if (activeUsersCard) {
+        activeUsersCard.addEventListener('click', async () => {
+            // Force table state to loading while we fetch real active users
+            if (onlineCountFooter) onlineCountFooter.textContent = 'Loading precise online data...';
+
+            let realActiveUserIds = new Set();
+            try {
+                // Fetch recent logs to determine EXACTLY who is active
+                const logsRes = await authFetch(`${API_BASE_URL}/system/logs`);
+                const logsData = await logsRes.json();
+                if (logsData.success) {
+                    const activeTimeLimit = new Date(Date.now() - 15 * 60 * 1000); // 15 mins window
+                    logsData.data.forEach(log => {
+                        if (new Date(log.created_at) > activeTimeLimit && log.user_id) {
+                            realActiveUserIds.add(log.user_id);
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error("Error fetching real time active logs:", err);
+            }
+
+            // Include users derived from real API activity, along with any backend-flagged is_online 
+            const onlineUsers = usersData.filter(u => u.is_online || realActiveUserIds.has(u.id) || (u.isOnline && u.role.toLowerCase() === 'admin')); // Keep some admins online for demo
+
+            // Ensure we show any explicitly selected active users (if mocked for demo purposes)
+            // But if we found real users, prioritize them + students!
+            if (realActiveUserIds.size > 0) {
+                usersData.forEach(u => {
+                    if (realActiveUserIds.has(u.id)) {
+                        u.isOnline = true;
+                        if (!onlineUsers.includes(u)) onlineUsers.push(u);
+                    }
+                });
+            }
+
+            if (onlineUsersTableBody) {
+                onlineUsersTableBody.innerHTML = '';
+                if (onlineUsers.length === 0) {
+                    if (onlineUsersEmpty) onlineUsersEmpty.style.display = 'block';
+                    if (onlineUsersTableBody.closest('.table-card')) onlineUsersTableBody.closest('.table-card').style.display = 'none';
+                } else {
+                    if (onlineUsersEmpty) onlineUsersEmpty.style.display = 'none';
+                    if (onlineUsersTableBody.closest('.table-card')) onlineUsersTableBody.closest('.table-card').style.display = 'block';
+
+                    onlineUsers.forEach(user => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td style="padding-left: 20px;">
+                                <div class="user-info-cell">
+                                    <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=${user.avatarBg}&color=${user.avatarColor}&rounded=true" alt="Avatar" class="avatar-sm">
+                                    <span class="user-name">${user.name}</span>
+                                </div>
+                            </td>
+                            <td><span class="badge ${user.roleClass}">${user.role}</span></td>
+                            <td class="text-muted">${user.dept}</td>
+                            <td style="text-align: center;"><span class="badge status-online">Online</span></td>
+                        `;
+                        onlineUsersTableBody.appendChild(tr);
+                    });
+                }
+            }
+            if (onlineCountFooter) {
+                onlineCountFooter.textContent = `${onlineUsers.length} Users Online`;
+            }
+            if (onlineUsersModal) onlineUsersModal.classList.add('show');
+        });
+    }
+
+    closeOnlineModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (onlineUsersModal) onlineUsersModal.classList.remove('show');
+        });
+    });
+
+    window.addEventListener('click', (e) => {
+        if (onlineUsersModal && e.target === onlineUsersModal) {
+            onlineUsersModal.classList.remove('show');
+        }
+    });
+
+    async function fetchUsers() {
+        try {
+            // Determine real online users from logs first to avoid mocking
+            let realActiveUserIds = new Set();
+            try {
+                const logsRes = await authFetch(`${API_BASE_URL}/system/logs`);
+                const logsData = await logsRes.json();
+                if (logsData.success) {
+                    const activeTimeLimit = new Date(Date.now() - 15 * 60 * 1000);
+                    logsData.data.forEach(log => {
+                        if (new Date(log.created_at) > activeTimeLimit && log.user_id) {
+                            realActiveUserIds.add(log.user_id);
+                        }
+                    });
+                }
+            } catch (e) { console.error("Online status sync failed:", e); }
+
+            const response = await authFetch(`${API_BASE_URL}/users`);
+            const result = await response.json();
+            if (result.success) {
+                usersData = result.data.map(u => {
+                    const isOnline = u.is_online || realActiveUserIds.has(u.id);
+                    return {
+                        id: u.id,
+                        name: `${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim() || 'Unknown',
+                        email: u.email,
+                        role: u.role ? (u.role.charAt(0).toUpperCase() + u.role.slice(1)) : 'Student',
+                        roleClass: u.role === 'admin' ? 'role-admin' : (u.role === 'instructor' ? 'role-instructor' : 'role-student'),
+                        dept: u.department_name || '-',
+                        faculty: u.faculty_name || '-',
+                        year: u.year || '-',
+                        section: u.section || '-',
+                        institutional_id: u.institutional_id || '',
+                        isOnline: isOnline,
+                        status: isOnline ? 'Online' : (u.is_active ? 'Active' : 'Suspended'),
+                        statusClass: isOnline ? 'status-online' : (u.is_active ? 'status-active' : 'status-suspended'),
+                        avatarBg: 'dcfce7',
+                        avatarColor: '166534'
+                    };
+                });
+                filterUsers();
+            }
+        } catch (error) {
+            console.error('Error fetching users:', error);
+        }
+    }
+
+    async function fetchDepartments() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/departments`);
+            const result = await response.json();
+            if (result.success) {
+                allDepartments = result.data;
+                const depDataList = document.getElementById('department-options');
+                if (depDataList) {
+                    depDataList.innerHTML = '';
+                    result.data.forEach(d => {
+                        const opt = document.createElement('option');
+                        opt.value = d.name;
+                        depDataList.appendChild(opt);
+                    });
+                }
+
+                const courseDeptSelect = document.getElementById('course-dept');
+                const deptFilterSelect = document.getElementById('dept-filter');
+
+                if (courseDeptSelect) {
+                    courseDeptSelect.innerHTML = '<option value="">Select Department...</option>';
+                    result.data.forEach(d => {
+                        const opt = document.createElement('option');
+                        opt.value = d.name;
+                        opt.textContent = d.name;
+                        courseDeptSelect.appendChild(opt);
+                    });
+                }
+
+                if (deptFilterSelect) {
+                    deptFilterSelect.innerHTML = '<option value="all">All Departments</option>';
+                    result.data.forEach(d => {
+                        const opt = document.createElement('option');
+                        opt.value = d.name;
+                        opt.textContent = d.name;
+                        deptFilterSelect.appendChild(opt);
+                    });
+                }
+
+                renderDepartments();
+            }
+        } catch (error) {
+            console.error('Error fetching departments:', error);
+        }
+    }
+
+    function renderDepartments() {
+        const gridContainer = document.getElementById('departments-grid-container');
+        if (!gridContainer) return;
+
+        const facultyFilter = document.getElementById('dept-section-faculty-filter');
+        const selectedFaculty = facultyFilter ? facultyFilter.value : 'all';
+
+        // Sort departments alphabetically
+        const sortedDepartments = [...allDepartments].sort((a, b) => a.name.localeCompare(b.name));
+
+        const filteredDepts = sortedDepartments.filter(d => {
+            if (selectedFaculty === 'all') return true;
+            return d.faculty_name === selectedFaculty;
+        });
+
+        const addNewRowHtml = `
+            <div class="department-row add-new-dept-row" onclick="document.getElementById('add-department-modal').style.display='flex'">
+                <span class="material-symbols-outlined">add_circle</span>
+                <h3>Add New Department</h3>
+            </div>
+        `;
+
+        const rowsHtml = filteredDepts.map(dept => {
+            const staffCount = usersData.filter(u => u.dept === dept.name && ['Admin', 'Instructor', 'Administrator'].includes(u.role)).length;
+            const studentCount = usersData.filter(u => u.dept === dept.name && u.role === 'Student').length;
+
+            return `
+            <div class="department-row" onclick="showDepartmentDetails('${dept.id}')">
+                <div class="dept-info-main">
+                    <div class="dept-icon-circle" style="background: rgba(48, 86, 211, 0.1); color: var(--primary);">
+                        <span class="material-symbols-outlined">category</span>
+                    </div>
+                    <div class="dept-details">
+                        <h3 class="dept-name-text">${dept.name}</h3>
+                        <p class="dept-faculty-text text-muted">${dept.faculty_name || 'N/A'}</p>
+                    </div>
+                </div>
+                
+                <div class="dept-stats-row">
+                    <div class="dept-stat-pill">
+                        <span class="material-symbols-outlined">badge</span>
+                        <span class="pill-label">Instructors:</span>
+                        <span class="pill-value">${staffCount || 0}</span>
+                    </div>
+                    <div class="dept-stat-pill">
+                        <span class="material-symbols-outlined">group</span>
+                        <span class="pill-label">Students:</span>
+                        <span class="pill-value">${studentCount || 0}</span>
+                    </div>
+                </div>
+
+                <div class="dept-actions-area">
+                    <button class="icon-btn edit-dept" title="Edit Department" onclick="event.stopPropagation()">
+                        <span class="material-symbols-outlined">edit_note</span>
+                    </button>
+                    <span class="material-symbols-outlined chevron">chevron_right</span>
+                </div>
+            </div>`;
+        }).join('');
+
+        gridContainer.innerHTML = addNewRowHtml + rowsHtml;
+    }
+
+    window.showDepartmentDetails = function (deptId) {
+        const dept = allDepartments.find(d => d.id === deptId);
+        if (!dept) return;
+
+        const staffCount = usersData.filter(u => u.dept === dept.name && ['Admin', 'Instructor', 'Administrator'].includes(u.role)).length;
+        const studentCount = usersData.filter(u => u.dept === dept.name && u.role === 'Student').length;
+
+        document.getElementById('dept-detail-title').textContent = dept.name;
+        document.getElementById('dept-detail-faculty').textContent = dept.faculty_name || 'N/A';
+        document.getElementById('dept-detail-head').innerHTML = `
+            <span class="material-symbols-outlined" style="font-size: 1.2rem; color: var(--primary);">person</span>
+            ${dept.person_in_charge || 'No Head Appointed'}
+        `;
+        document.getElementById('dept-detail-desc').textContent = dept.description || 'No description available for this department.';
+        document.getElementById('dept-detail-staff-count').textContent = `${staffCount} Instructors`;
+        document.getElementById('dept-detail-student-count').textContent = `${studentCount} Enrolled`;
+
+        const modal = document.getElementById('dept-details-modal');
+        modal.classList.add('show');
+
+        // Setup "View Users" button
+        const viewUsersBtn = document.getElementById('view-dept-users-btn');
+        viewUsersBtn.onclick = () => {
+            modal.classList.remove('show');
+            navigateToUsersTabAndFilter(dept.name);
+        };
+    };
+
+    // Department Modal Close Logic
+    const closeDeptModalBtns = document.querySelectorAll('.close-dept-modal, .close-dept-modal-btn');
+    closeDeptModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.getElementById('dept-details-modal').classList.remove('show');
+        });
+    });
+
+    window.addEventListener('click', (e) => {
+        const modal = document.getElementById('dept-details-modal');
+        if (e.target === modal) {
+            modal.classList.remove('show');
+        }
+    });
+
+    async function fetchFaculties() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/departments/faculties`);
+            const result = await response.json();
+            if (result.success) {
+                allFaculties = result.data;
+                const deptSectionFacultyList = document.getElementById('dept-section-faculty-filter');
+                if (deptSectionFacultyList) {
+                    deptSectionFacultyList.innerHTML = '<option value="all">All Faculties</option>';
+                    allFaculties.forEach(f => {
+                        const opt = document.createElement('option');
+                        opt.value = f.name;
+                        opt.textContent = f.name;
+                        deptSectionFacultyList.appendChild(opt);
+                    });
+                }
+
+                const deptFacultyList = document.getElementById('dept-faculty');
+                if (deptFacultyList) {
+                    deptFacultyList.innerHTML = '<option value="">Select Faculty...</option>';
+                    allFaculties.forEach(f => {
+                        const opt = document.createElement('option');
+                        opt.value = f.id;
+                        opt.textContent = f.name;
+                        deptFacultyList.appendChild(opt);
+                    });
+                }
+
+                renderFaculties();
+            }
+        } catch (error) {
+            console.error('Error fetching faculties:', error);
+        }
+    }
+
+    function renderFaculties() {
+        const tableBody = document.getElementById('faculties-table-body');
+        if (!tableBody) return;
+
+        tableBody.innerHTML = allFaculties.map(f => `
+            <tr>
+                <td>${f.id}</td>
+                <td><strong>${f.name}</strong></td>
+                <td>${f.institution_name || 'Main University'}</td>
+                <td style="text-align: center;">
+                    <button class="btn btn-secondary btn-sm" onclick="alert('Edit faculty id: ${f.id}')">Edit</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    let allSchedules = [];
+    async function fetchSchedules() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/schedules`);
+            const result = await response.json();
+            if (result.success) {
+                allSchedules = result.data;
+                renderSchedules();
+            }
+        } catch (error) {
+            console.error('Error fetching schedules:', error);
+        }
+    }
+
+    async function deleteScheduleHandler(id) {
+        if (!confirm('Are you sure you want to delete this schedule? This action cannot be undone.')) return;
+
+        try {
+            const response = await authFetch(`${API_BASE_URL}/schedules/${id}`, {
+                method: 'DELETE'
+            });
+            const result = await response.json();
+            if (result.success) {
+                alert('Schedule deleted successfully');
+                fetchSchedules();
+                updateDashboardStats();
+            } else {
+                alert('Error deleting schedule: ' + result.message);
+            }
+        } catch (error) {
+            console.error('Error deleting schedule:', error);
+            alert('Error deleting schedule');
+        }
+    }
+    window.deleteScheduleHandler = deleteScheduleHandler;
+
+    function renderSchedules() {
+        const container = document.getElementById('schedules-list-container');
+        if (!container) return;
+
+        if (allSchedules.length === 0) {
+            container.innerHTML = `
+                <div class="card" style="padding: 40px; text-align: center;">
+                    <span class="material-symbols-outlined"
+                        style="font-size: 3rem; color: var(--text-muted); margin-bottom: 15px; display: block;">calendar_view_day</span>
+                    <h3 style="margin-bottom: 8px;">No Schedules Found</h3>
+                    <p class="text-muted">Manage university class schedules and examination timetables here.</p>
+                </div>
+            `;
+            return;
+        }
+
+        let html = `
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Target</th>
+                            <th>Academic Years</th>
+                            <th>Uploaded At</th>
+                            <th style="text-align: center;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+
+        allSchedules.forEach(s => {
+            const date = new Date(s.created_at).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            const facultyDisplayNames = s.faculties ? s.faculties.map(f => {
+                if (f === 'All Faculties') return f;
+                const found = allFaculties.find(af => af.id == f || af.name == f);
+                return found ? found.name : f;
+            }) : [];
+
+            const departmentDisplayNames = s.departments ? s.departments.map(d => {
+                if (d === 'All Departments') return d;
+                const found = allDepartments.find(ad => ad.id == d || ad.name == d);
+                return found ? found.name : d;
+            }) : [];
+
+            const facultyText = facultyDisplayNames.includes('All Faculties') ? 'All Faculties' : (facultyDisplayNames.length > 0 ? facultyDisplayNames.join(', ') : '-');
+            const deptText = departmentDisplayNames.includes('All Departments') ? 'All Departments' : (departmentDisplayNames.length > 0 ? departmentDisplayNames.join(', ') : '-');
+
+            const isDigital = s.file_path === 'DIGITAL_ENTRY';
+
+            html += `
+                <tr>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span class="material-symbols-outlined" style="color: var(--primary); font-size: 1.2rem;">
+                                ${isDigital ? 'edit_calendar' : (s.type === 'class' ? 'skillet' : 'assignment')}
+                            </span>
+                            <div>
+                                <span style="text-transform: capitalize; font-weight: 600; display: block; ${isDigital ? 'cursor: pointer; color: var(--primary);' : ''}" 
+                                      ${isDigital ? `onclick="openDigitalScheduleEditor('${s.id}')"` : ''}>
+                                    ${s.type} Schedule
+                                </span>
+                                ${s.title ? `<span style="font-size: 0.75rem; color: var(--text-muted);">${s.title}</span>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div style="max-width: 250px;">
+                            <div style="font-size: 0.85rem; font-weight: 500;">${facultyText}</div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${deptText}</div>
+                        </div>
+                    </td>
+                    <td>
+                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                            <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                ${s.academic_years ? s.academic_years.map(y => `<span class="badge" style="background: #e0f2fe; color: #0369a1;">Year ${y}</span>`).join('') : '-'}
+                                ${s.semester ? `<span class="badge" style="background: #fef3c7; color: #92400e;">Sem ${s.semester}</span>` : ''}
+                            </div>
+                            <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                ${s.sections && s.sections.length > 0 ? s.sections.map(sec => `<span class="badge" style="background: #f0fdf4; color: #166534;">Section ${sec}</span>`).join('') : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="text-muted">${date}</td>
+                    <td style="text-align: center;">
+                        <div style="display: flex; gap: 8px; justify-content: center;">
+                            ${isDigital ? `
+                            <button class="btn btn-secondary btn-sm" title="Edit Digital Schedule" onclick="openDigitalScheduleEditor('${s.id}')">
+                                <span class="material-symbols-outlined" style="font-size: 1.1rem;">edit_calendar</span>
+                            </button>` : `
+                            <a href="${API_BASE_URL.replace('/api', '')}/${s.file_path.replace(/\\/g, '/')}" target="_blank" class="btn btn-secondary btn-sm" title="View Document">
+                                <span class="material-symbols-outlined" style="font-size: 1.1rem;">visibility</span>
+                            </a>`}
+                            <button class="btn btn-secondary btn-sm" onclick="deleteScheduleHandler('${s.id}')" style="color: #ef4444;">
+                                <span class="material-symbols-outlined" style="font-size: 1.1rem;">delete</span>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+
+        html += `
+                    </tbody>
+                </table>
+            </div>
+        `;
+
+        container.innerHTML = html;
+    }
+
+    async function fetchInstitutions() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/departments/institutions`);
+            const result = await response.json();
+            if (result.success) {
+                allInstitutions = result.data;
+                renderInstitutions();
+            }
+        } catch (error) {
+            console.error('Error fetching institutions:', error);
+        }
+    }
+
+    function renderInstitutions() {
+        const tableBody = document.getElementById('institutions-table-body');
+        if (!tableBody) return;
+
+        tableBody.innerHTML = allInstitutions.map(inst => `
+            <tr>
+                <td>${inst.id}</td>
+                <td><strong>${inst.name}</strong></td>
+                <td>${inst.location || 'Standard Campus'}</td>
+                <td style="text-align: center;">
+                    <button class="btn btn-secondary btn-sm" onclick="alert('Edit institution id: ${inst.id}')">Edit</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // --- 3. Filtering Logic ---
+    const facultyFilter = document.getElementById('faculty-filter');
+    const deptFilter = document.getElementById('dept-filter');
+    const yearFilter = document.getElementById('year-filter');
+    const sectionFilter = document.getElementById('section-filter');
+    const resetBtn = document.getElementById('reset-filters');
+
+    function filterUsers() {
+        const query = searchInput ? searchInput.value.toLowerCase() : '';
+        const role = roleFilter ? roleFilter.value.toLowerCase() : 'all';
+        const status = statusFilter ? statusFilter.value.toLowerCase() : 'all';
+        const faculty = facultyFilter ? facultyFilter.value : 'all';
+        const dept = deptFilter ? deptFilter.value : 'all';
+        const year = yearFilter ? yearFilter.value : 'all';
+        const section = sectionFilter ? sectionFilter.value : 'all';
+
+        filteredUsers = usersData.filter(user => {
+            const matchSearch = user.name.toLowerCase().includes(query) ||
+                user.email.toLowerCase().includes(query) ||
+                (user.institutional_id && user.institutional_id.toLowerCase().includes(query));
+            const matchRole = role === 'all' || user.role.toLowerCase() === role;
+            const matchStatus = status === 'all' ||
+                (status === 'online' && user.isOnline) ||
+                (status === 'active' && user.status === 'Active') ||
+                (status === 'suspended' && user.status === 'Suspended');
+            const matchFaculty = faculty === 'all' || user.faculty === faculty;
+            const matchDept = dept === 'all' || user.dept === dept;
+            const matchYear = year === 'all' || String(user.year) === year;
+            const matchSection = section === 'all' || user.section === section;
+
+            return matchSearch && matchRole && matchStatus && matchFaculty && matchDept && matchYear && matchSection;
+        });
+
+        currentPage = 1;
+        renderUserTable();
+    }
+
+    // Event Listeners for Filters
+    if (searchInput) searchInput.addEventListener('input', filterUsers);
+    if (roleFilter) roleFilter.addEventListener('change', filterUsers);
+    const deptSectionFacultyFilter = document.getElementById('dept-section-faculty-filter');
+    if (deptSectionFacultyFilter) {
+        deptSectionFacultyFilter.addEventListener('change', renderDepartments);
+    }
+
+    if (statusFilter) statusFilter.addEventListener('change', filterUsers);
+
+    if (facultyFilter) {
+        facultyFilter.addEventListener('change', () => {
+            // Dependent Department Filter Update
+            if (facultyFilter.value === 'all') {
+                // reset dept filter options to all depts
+                deptFilter.innerHTML = '<option value="all">All Departments</option>';
+                allDepartments.forEach(d => {
+                    const opt = document.createElement('option');
+                    opt.value = d.name;
+                    opt.textContent = d.name;
+                    deptFilter.appendChild(opt);
+                });
+            } else {
+                const filteredDepts = allDepartments.filter(d => d.faculty_name === facultyFilter.value);
+                deptFilter.innerHTML = '<option value="all">All Departments</option>';
+                filteredDepts.forEach(d => {
+                    const opt = document.createElement('option');
+                    opt.value = d.name;
+                    opt.textContent = d.name;
+                    deptFilter.appendChild(opt);
+                });
+            }
+            filterUsers();
+        });
+    }
+    if (deptFilter) deptFilter.addEventListener('change', filterUsers);
+    if (yearFilter) yearFilter.addEventListener('change', filterUsers);
+    if (sectionFilter) sectionFilter.addEventListener('change', filterUsers);
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            roleFilter.value = 'all';
+            facultyFilter.value = 'all';
+            deptFilter.value = 'all';
+            yearFilter.value = 'all';
+            sectionFilter.value = 'all';
+            filterUsers();
+        });
+    }
+
+    function renderUserTable() {
+        if (!usersTableBody) return;
+
+        // Apply fade-out
+        usersTableBody.style.opacity = '0.5';
+
+        setTimeout(() => {
+            usersTableBody.innerHTML = '';
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const paginatedUsers = filteredUsers.slice(startIndex, endIndex);
+
+            paginatedUsers.forEach(user => {
+                // Find latest IP from allLogsData
+                const userLogs = allLogsData.filter(l => l.user_id === user.id || l.email === user.email);
+                const lastIp = userLogs.length > 0 ? userLogs[0].ip_address : 'N/A';
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="checkbox-col"><input type="checkbox" class="row-checkbox" value="${user.id}"></td>
+                    <td>
+                        <div class="user-info-cell">
+                            <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=${user.avatarBg}&color=${user.avatarColor}&rounded=true" alt="Avatar" class="avatar-sm">
+                            <span class="user-name clickable-name">${user.name}</span>
+                        </div>
+                    </td>
+                    <td class="text-muted">${user.email}</td>
+                    <td><span class="badge ${user.roleClass}">${user.role}</span></td>
+                    <td class="text-muted dept-cell" title="${user.dept}">${user.dept}</td>
+                    <td class="text-muted" style="font-family: monospace; font-size: 0.8rem;">${lastIp}</td>
+                    <td><span class="badge ${user.statusClass}">${user.status}</span></td>
+                `;
+                usersTableBody.appendChild(tr);
+            });
+
+            // Update Pagination Text
+            const totalItems = filteredUsers.length;
+            const currentEnd = Math.min(endIndex, totalItems);
+            const currentStart = totalItems === 0 ? 0 : startIndex + 1;
+
+            if (paginationText) {
+                paginationText.textContent = `Showing ${currentStart}-${currentEnd} of ${totalItems} users`;
+            }
+
+            // Update Buttons
+            const totalPages = Math.ceil(totalItems / itemsPerPage);
+            if (prevBtn) prevBtn.disabled = currentPage === 1;
+            if (nextBtn) nextBtn.disabled = currentPage >= totalPages || totalPages === 0;
+
+            // Re-attach drawer event listeners for newly injected elements
+            attachDrawerListeners();
+            attachCheckboxListeners();
+            attachToggleListeners();
+
+            // Apply fade-in
+            usersTableBody.style.opacity = '1';
+        }, 150); // 150ms structural transition
+    }
+
+    if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+            if (currentPage > 1) {
+                currentPage--;
+                renderUserTable();
+            }
+        });
+    }
+
+    if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+            const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderUserTable();
+            }
+        });
+    }
+
+
+
+    window.navigateToUsersTabAndFilter = function (departmentName) {
+        // Activate 'users' tab
+        const usersTab = document.querySelector('.nav-item[data-target="users"]');
+        if (usersTab) usersTab.click();
+
+        // Set the filter
+        const searchInput = document.getElementById('user-search');
+        if (searchInput) {
+            searchInput.value = departmentName;
+            // Trigger filter event
+            searchInput.dispatchEvent(new Event('input'));
+        }
+    };
+
+    if (searchInput) searchInput.addEventListener('input', filterUsers);
+    if (roleFilter) roleFilter.addEventListener('change', filterUsers);
+
+    // Initial render setup
+    if (usersTableBody) {
+        usersTableBody.style.transition = 'opacity 0.15s ease-in-out';
+        renderUserTable();
+    }
+
+    // 4. Modal Logic
+    const modal = document.getElementById('create-user-modal');
+    const openModalBtn = document.getElementById('open-create-user-modal');
+    const closeBtns = document.querySelectorAll('.close-modal, .close-modal-btn');
+
+    if (openModalBtn) {
+        openModalBtn.addEventListener('click', () => {
+            modal.classList.add('show');
+        });
+    }
+
+    closeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            modal.classList.remove('show');
+        });
+    });
+
+    window.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            modal.classList.remove('show');
+        }
+    });
+
+    // 5. Form Submissions
+    const userForm = document.getElementById('create-user-form');
+    const roleSelect = document.getElementById('role');
+    const deptGroup = document.getElementById('department-group');
+    const deptInput = document.getElementById('department-input');
+    const instIdGroup = document.getElementById('institutional-id-group');
+    const instIdInput = document.getElementById('institutional-id');
+
+    if (roleSelect && deptGroup && deptInput) {
+        roleSelect.addEventListener('change', (e) => {
+            if (e.target.value === 'student') {
+                deptGroup.style.display = 'block';
+                deptInput.required = true;
+                if (instIdGroup && instIdInput) {
+                    instIdGroup.style.display = 'block';
+                    instIdInput.required = true;
+                }
+            } else {
+                deptGroup.style.display = 'none';
+                deptInput.required = false;
+                deptInput.value = '';
+                if (instIdGroup && instIdInput) {
+                    instIdGroup.style.display = 'none';
+                    instIdInput.required = false;
+                    instIdInput.value = '';
+                }
+            }
+        });
+    }
+
+    const addDeptForm = document.getElementById('add-dept-form');
+    if (addDeptForm) {
+        addDeptForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nameInput = document.getElementById('dept-name').value.trim();
+            const facultyId = document.getElementById('dept-faculty').value;
+
+            try {
+                const response = await fetch('http://localhost:5000/api/departments', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: nameInput, faculty_id: facultyId })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Department added successfully!');
+                    document.getElementById('add-department-modal').style.display = 'none';
+                    addDeptForm.reset();
+                    fetchDepartments(); // Refresh grid
+                } else {
+                    alert(`Failed to add department: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error adding department: ${error.message}`);
+            }
+        });
+    }
+
+    if (userForm) {
+        userForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const title = document.getElementById('title') ? document.getElementById('title').value : 'None';
+            const firstName = document.getElementById('first-name').value;
+            const middleName = document.getElementById('middle-name').value;
+            const lastName = document.getElementById('last-name').value;
+            const email = document.getElementById('email').value;
+            const role = document.getElementById('role').value;
+            const deptName = document.getElementById('department-input').value;
+            const instId = document.getElementById('institutional-id') ? document.getElementById('institutional-id').value : null;
+            const passwordInput = document.getElementById('password').value.trim();
+            const password = passwordInput !== '' ? passwordInput : '123456';
+            const foundDept = allDepartments.find(d => d.name === deptName);
+            const deptId = foundDept ? foundDept.id : null;
+
+            const payload = {
+                title: title,
+                first_name: firstName,
+                middle_name: middleName,
+                last_name: lastName,
+                email: email,
+                role: role,
+                department_id: deptId,
+                institutional_id: instId,
+                password: password
+            };
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/users`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert(`User account for ${firstName} created successfully!`);
+                    modal.classList.remove('show');
+                    userForm.reset();
+                    fetchUsers();
+                } else {
+                    alert(`Failed to create account: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error creating user account: ${error.message}`);
+            }
+        });
+    }
+
+    const deleteSelectedBtn = document.getElementById('delete-selected-btn');
+    if (deleteSelectedBtn) {
+        deleteSelectedBtn.addEventListener('click', async () => {
+            const selectedCheckboxes = document.querySelectorAll('.row-checkbox:checked');
+            const selectedIds = Array.from(selectedCheckboxes).map(cb => cb.value);
+            if (selectedIds.length === 0) return;
+
+            const password = prompt("Enter Permission Password to delete users:");
+            const requiredPass = systemConfig.delete_user_password || "123456";
+
+            if (password !== requiredPass) {
+                alert("Incorrect permission password. Deletion canceled.");
+                return;
+            }
+
+            try {
+                for (const id of selectedIds) {
+                    await authFetch(`${API_BASE_URL}/users/${id}`, { method: 'DELETE' });
+                }
+                alert("Selected users deleted successfully.");
+
+                // Clear selection
+                const bulkActionBar = document.getElementById('bulk-action-bar');
+                if (bulkActionBar) bulkActionBar.style.display = 'none';
+
+                fetchUsers();
+            } catch (error) {
+                alert("An error occurred while deleting users.");
+            }
+        });
+    }
+
+    const suspendSelectedBtn = document.getElementById('suspend-selected-btn');
+    if (suspendSelectedBtn) {
+        suspendSelectedBtn.addEventListener('click', async () => {
+            const selectedCheckboxes = document.querySelectorAll('.row-checkbox:checked');
+            const selectedIds = Array.from(selectedCheckboxes).map(cb => cb.value);
+            if (selectedIds.length === 0) return;
+
+            try {
+                for (const id of selectedIds) {
+                    await authFetch(`${API_BASE_URL}/users/${id}/status`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ is_active: false })
+                    });
+                }
+                alert("Selected users suspended successfully.");
+
+                // Clear selection
+                const bulkActionBar = document.getElementById('bulk-action-bar');
+                if (bulkActionBar) bulkActionBar.style.display = 'none';
+
+                fetchUsers();
+            } catch (error) {
+                alert("An error occurred while suspending users.");
+            }
+        });
+    }
+
+    // --- 4. Course Catalog Management Logic ---
+    let coursesData = [];
+    const coursesTableBody = document.getElementById('courses-table-body');
+    const courseSearch = document.getElementById('course-search');
+    const createCourseForm = document.getElementById('create-course-form');
+    const createCourseModal = document.getElementById('create-course-modal');
+
+    // Filter selectors
+    const courseInstFilter = document.getElementById('course-institution-filter');
+    const courseFacultyFilter = document.getElementById('course-faculty-filter');
+    const courseDeptFilter = document.getElementById('course-dept-filter');
+    const courseYearFilter = document.getElementById('course-year-filter');
+    const courseSemFilter = document.getElementById('course-semester-filter');
+    const resetCoursesBtn = document.getElementById('reset-course-filters');
+
+    async function initCoursesSection() {
+        await Promise.all([
+            fetchCourses(),
+            populateCourseFilterDropdowns(),
+            populateCreateCourseDropdowns()
+        ]);
+    }
+
+    async function fetchCourses() {
+        if (!coursesTableBody) return;
+        try {
+            const params = new URLSearchParams();
+            if (courseInstFilter && courseInstFilter.value !== 'all') params.append('institution_id', courseInstFilter.value);
+            if (courseFacultyFilter && courseFacultyFilter.value !== 'all') params.append('faculty_id', courseFacultyFilter.value);
+            if (courseDeptFilter && courseDeptFilter.value !== 'all') params.append('department_id', courseDeptFilter.value);
+            if (courseYearFilter && courseYearFilter.value !== 'all') params.append('year', courseYearFilter.value);
+            if (courseSemFilter && courseSemFilter.value !== 'all') params.append('semester', courseSemFilter.value);
+            const sortFilter = document.getElementById('course-sort-filter');
+            if (sortFilter) params.append('sort', sortFilter.value);
+            if (courseSearch && courseSearch.value) params.append('search', courseSearch.value);
+
+            const response = await authFetch(`${API_BASE_URL}/courses?${params.toString()}`);
+            const result = await response.json();
+            if (result.success) {
+                coursesData = result.data;
+                renderCourses();
+            }
+        } catch (error) {
+            console.error('Error fetching courses:', error);
+        }
+    }
+
+    function renderCourses() {
+        if (!coursesTableBody) return;
+        coursesTableBody.innerHTML = (coursesData || []).map(course => `
+            <tr>
+                <td><strong style="color: var(--primary);">${course.course_code}</strong></td>
+                <td><span style="font-weight: 600;">${course.title}</span></td>
+                <td class="text-muted"><span class="badge" style="background: rgba(48, 86, 211, 0.05); color: var(--primary);">${course.department_name}</span></td>
+                <td>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(course.instructor_name || 'N A')}&background=f1f5f9&color=64748b&rounded=true&size=24" class="avatar-sm" style="width:24px; height:24px;">
+                        <span style="font-size: 0.9rem;">${course.instructor_name || 'Not Assigned'}</span>
+                    </div>
+                </td>
+                <td><span class="text-muted">Yr ${course.year || 'N/A'}, Sem ${course.semester || 'N/A'}</span></td>
+                <td style="text-align: center;">
+                    <button class="icon-btn edit" title="Edit Course"><span class="material-symbols-outlined" style="font-size: 1.2rem;">edit_note</span></button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // --- Course Detail Editing (Guide & Chapters) ---
+    const editCourseModal = document.getElementById('edit-course-modal');
+    const editCourseTitle = document.getElementById('edit-course-title');
+    const editCourseCode = document.getElementById('edit-course-code');
+    const closeEditCourseModal = document.querySelector('.close-edit-course-modal');
+    const uploadGuideForm = document.getElementById('upload-guide-form');
+    const addChapterForm = document.getElementById('add-chapter-form');
+    const chaptersList = document.getElementById('chapters-list');
+    let activeCourseId = null;
+
+    // Helper to convert number to words for chapters
+    function numberToWord(n) {
+        const words = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+            'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+        return words[n] || n.toString();
+    }
+
+    async function openEditCourseModal(course) {
+        activeCourseId = course.id;
+        editCourseTitle.textContent = `Edit Details: ${course.title}`;
+        editCourseCode.textContent = `Course Code: ${course.course_code}`;
+
+        // Update Guide Status
+        const statusEl = document.getElementById('current-guide-status');
+        if (course.course_guide_url) {
+            statusEl.innerHTML = `<span style="color: #10b981; display: flex; align-items: center; gap: 5px;"><span class="material-symbols-outlined">check_circle</span> Guide Uploaded</span>
+                                  <a href="${API_BASE_URL.replace('/api', '')}${course.course_guide_url}" target="_blank" style="font-size: 0.8rem; margin-top: 5px; display: block; color: var(--primary);">View Current PDF</a>`;
+        } else {
+            statusEl.textContent = 'No guide uploaded yet.';
+        }
+
+        const chooseBtnText = document.getElementById('choose-btn-text');
+        const saveBtn = document.getElementById('save-course-details-btn');
+        if (chooseBtnText) chooseBtnText.textContent = 'Select Course Guide (PDF)';
+        if (saveBtn) saveBtn.disabled = true;
+
+        fetchChapters();
+        editCourseModal.classList.add('show');
+    }
+
+    async function fetchChapters() {
+        if (!activeCourseId) return;
+        try {
+            const res = await authFetch(`${API_BASE_URL}/courses/${activeCourseId}/chapters`);
+            const result = await res.json();
+            if (result.success) {
+                chaptersList.innerHTML = result.data.length ? result.data.map(ch => `
+                    <div style="padding: 10px 15px; background: white; border: 1px solid var(--border); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-weight: 600; font-size: 0.85rem; color: var(--text-dark);">${ch.title}</span>
+                        <span class="text-muted" style="font-size: 0.7rem; background: #f1f5f9; padding: 2px 8px; border-radius: 4px;">Chapter ${ch.order_index + 1}</span>
+                    </div>
+                `).join('') : '<p class="text-muted" style="text-align: center; padding: 20px; font-size: 0.85rem;">No chapters added yet.</p>';
+
+                const label = document.getElementById('chapter-number-label');
+                if (label) {
+                    label.textContent = `Chapter ${numberToWord(result.data.length + 1)}:`;
+                }
+                updateSaveBtnState();
+            }
+        } catch (e) { console.error(e); }
+    }
+
+    function updateSaveBtnState() {
+        const saveBtn = document.getElementById('save-course-details-btn');
+        const fileInput = document.getElementById('guide-file-input');
+        const hasFile = fileInput && fileInput.files.length > 0;
+        const hasChapters = chaptersList && chaptersList.children.length > 0 && !chaptersList.querySelector('p.text-muted');
+
+        if (saveBtn) saveBtn.disabled = !(hasFile || hasChapters);
+    }
+
+    if (closeEditCourseModal) closeEditCourseModal.addEventListener('click', () => editCourseModal.classList.remove('show'));
+
+    const chooseGuideBtn = document.getElementById('choose-guide-btn');
+    const guideFileInput = document.getElementById('guide-file-input');
+    const saveCourseDetailsBtn = document.getElementById('save-course-details-btn');
+
+    if (chooseGuideBtn) chooseGuideBtn.addEventListener('click', () => guideFileInput.click());
+    if (guideFileInput) {
+        guideFileInput.addEventListener('change', () => {
+            const btnText = document.getElementById('choose-btn-text');
+            if (guideFileInput.files.length > 0) {
+                const fileName = guideFileInput.files[0].name;
+                if (btnText) btnText.textContent = fileName.length > 20 ? fileName.substring(0, 17) + '...' : fileName;
+            } else {
+                if (btnText) btnText.textContent = 'Select Course Guide (PDF)';
+            }
+            updateSaveBtnState();
+        });
+    }
+
+    if (saveCourseDetailsBtn) {
+        saveCourseDetailsBtn.addEventListener('click', async () => {
+            const fileInput = document.getElementById('guide-file-input');
+            const hasFile = fileInput && fileInput.files.length > 0;
+
+            saveCourseDetailsBtn.disabled = true;
+            saveCourseDetailsBtn.textContent = 'Saving...';
+
+            try {
+                if (hasFile) {
+                    const formData = new FormData();
+                    formData.append('guide', fileInput.files[0]);
+
+                    const res = await fetch(`${API_BASE_URL}/courses/${activeCourseId}/guide`, {
+                        method: 'PUT',
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                        body: formData
+                    });
+                    const result = await res.json();
+                    if (!result.success) {
+                        alert('Guide upload failed: ' + result.message);
+                        saveCourseDetailsBtn.disabled = false;
+                        saveCourseDetailsBtn.textContent = 'Save Changes';
+                        return;
+                    }
+                }
+
+                alert('Changes saved successfully!');
+                fetchCourses();
+                editCourseModal.classList.remove('show');
+            } catch (err) {
+                console.error(err);
+                alert('Operation failed');
+            } finally {
+                saveCourseDetailsBtn.textContent = 'Save Changes';
+                updateSaveBtnState();
+            }
+        });
+    }
+
+    // Robust event delegation for chapter addition
+    document.addEventListener('submit', async (e) => {
+        if (e.target && e.target.id === 'add-chapter-form') {
+            e.preventDefault();
+            const form = e.target;
+            const titleInput = form.querySelector('#chapter-title-input');
+            const title = titleInput ? titleInput.value.trim() : '';
+            if (!title) return;
+
+            if (!activeCourseId) {
+                alert("Session lost. Please close and reopen the modal.");
+                return;
+            }
+
+            // Count existing chapters accurately
+            const existingCount = chaptersList.querySelectorAll(':scope > div').length;
+
+            try {
+                const res = await authFetch(`${API_BASE_URL}/courses/${activeCourseId}/chapters`, {
+                    method: 'POST',
+                    body: JSON.stringify({ title, order_index: existingCount })
+                });
+                const result = await res.json();
+                if (result.success) {
+                    titleInput.value = '';
+                    titleInput.focus();
+                    fetchChapters();
+                } else {
+                    alert('Error: ' + result.message);
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Connection failed while adding chapter');
+            }
+        }
+    });
+
+    if (coursesTableBody) {
+        coursesTableBody.addEventListener('click', (e) => {
+            const editBtn = e.target.closest('.edit');
+            if (editBtn) {
+                const tr = editBtn.closest('tr');
+                const trs = Array.from(coursesTableBody.querySelectorAll('tr'));
+                const index = trs.indexOf(tr);
+                if (coursesData[index]) openEditCourseModal(coursesData[index]);
+            }
+        });
+    }
+
+    async function populateCourseFilterDropdowns() {
+        try {
+            const instRes = await authFetch(`${API_BASE_URL}/departments/institutions`);
+            const instData = await instRes.json();
+            if (instData.success && courseInstFilter) {
+                courseInstFilter.innerHTML = '<option value="all">All Institutions</option>' +
+                    instData.data.map(i => `<option value="${i.id}">${i.name}</option>`).join('');
+            }
+            const facRes = await authFetch(`${API_BASE_URL}/departments/faculties`);
+            const facData = await facRes.json();
+            if (facData.success && courseFacultyFilter) {
+                courseFacultyFilter.innerHTML = '<option value="all">All Faculties</option>' +
+                    facData.data.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+            }
+            const deptRes = await authFetch(`${API_BASE_URL}/departments`);
+            const deptData = await deptRes.json();
+            if (deptData.success && courseDeptFilter) {
+                courseDeptFilter.innerHTML = '<option value="all">All Departments</option>' +
+                    deptData.data.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+            }
+        } catch (e) { console.error(e); }
+    }
+
+
+
+    async function populateCreateCourseDropdowns() {
+        try {
+            const deptSelect = document.getElementById('course-dept-input');
+            const instructorSelect = document.getElementById('course-instructor-input');
+
+            // Departments
+            const deptRes = await authFetch(`${API_BASE_URL}/departments`);
+            const deptData = await deptRes.json();
+            if (deptData.success && deptSelect) {
+                deptSelect.innerHTML = '<option value="" disabled selected hidden>Select Department...</option>' +
+                    deptData.data.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+                setupSearchableSelect('dept-search-container');
+            }
+
+            // Instructors
+            const userRes = await authFetch(`${API_BASE_URL}/users`);
+            const userData = await userRes.json();
+            if (userData.success && instructorSelect) {
+                const instructors = userData.data.filter(u => u.role === 'instructor');
+                instructorSelect.innerHTML = '<option value="" disabled selected hidden>Select Instructor...</option>' +
+                    instructors.map(i => `<option value="${i.id}">${i.first_name} ${i.last_name}</option>`).join('');
+                setupSearchableSelect('instructor-search-container');
+            }
+        } catch (e) { console.error(e); }
+    }
+
+    function setupSearchableSelect(containerId, isMultiple = false, clearOnSelect = false) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        const input = container.querySelector('.searchable-select-input');
+        const dropdown = container.querySelector('.searchable-select-dropdown');
+        const select = container.querySelector('select');
+
+        // Prevent duplicate listener attachments
+        if (container.dataset.initialized) {
+            // Just update the dropdown content if already focused
+            if (document.activeElement === input) {
+                const options = Array.from(select.options).filter(opt => !opt.disabled);
+                const filter = input.value.toLowerCase();
+                const filtered = options.filter(opt => opt.text.toLowerCase().includes(filter));
+                dropdown.innerHTML = filtered.length ? filtered.map(opt => `
+                    <div class="searchable-select-option ${isMultiple && opt.selected ? 'selected' : ''}" data-value="${opt.value}">
+                        ${isMultiple ? `<input type="checkbox" ${opt.selected ? 'checked' : ''} style="margin-right: 8px;">` : ''}
+                        ${opt.text}
+                    </div>
+                `).join('') : '<div class="searchable-select-no-results">No matches found</div>';
+            }
+            return;
+        }
+        container.dataset.initialized = 'true';
+
+        const renderDropdown = (filter = '') => {
+            const options = Array.from(select.options).filter(opt => !opt.disabled);
+            const filtered = options.filter(opt => opt.text.toLowerCase().includes(filter.toLowerCase()));
+            dropdown.innerHTML = filtered.length ? filtered.map(opt => `
+                <div class="searchable-select-option ${isMultiple && opt.selected ? 'selected' : ''}" data-value="${opt.value}">
+                    ${isMultiple ? `<input type="checkbox" ${opt.selected ? 'checked' : ''} style="margin-right: 8px;">` : ''}
+                    ${opt.text}
+                </div>
+            `).join('') : '<div class="searchable-select-no-results">No matches found</div>';
+
+            dropdown.classList.add('show');
+        };
+
+        const updateSelectedDisplay = () => {
+            if (isMultiple) {
+                const selectedTexts = Array.from(select.options).filter(opt => opt.selected).map(opt => opt.text);
+                input.value = selectedTexts.length > 0 ? selectedTexts.join(', ') : '';
+                input.placeholder = selectedTexts.length > 0 ? '' : 'Select Options...';
+            }
+        };
+
+        // Event Listeners
+        input.addEventListener('focus', () => renderDropdown(input.value));
+        input.addEventListener('input', () => renderDropdown(input.value));
+
+        dropdown.addEventListener('click', (e) => {
+            const optionEl = e.target.closest('.searchable-select-option');
+            if (optionEl) {
+                const val = optionEl.getAttribute('data-value');
+                const option = Array.from(select.options).find(opt => opt.value === val);
+
+                if (isMultiple) {
+                    option.selected = !option.selected;
+                    const checkbox = optionEl.querySelector('input[type="checkbox"]');
+                    if (checkbox) checkbox.checked = option.selected;
+
+                    if (option.selected) {
+                        optionEl.classList.add('selected');
+                    } else {
+                        optionEl.classList.remove('selected');
+                    }
+                    updateSelectedDisplay();
+                    input.focus();
+                } else {
+                    if (clearOnSelect) {
+                        input.value = '';
+                    } else {
+                        input.value = option.text;
+                    }
+                    select.value = val;
+                    dropdown.classList.remove('show');
+                }
+                select.dispatchEvent(new Event('change'));
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!container.contains(e.target)) dropdown.classList.remove('show');
+        });
+    }
+
+    // Modal & Filter Event Listeners
+    const openCourseModalBtn = document.getElementById('open-create-course-modal');
+    const closeCourseModalBtns = document.querySelectorAll('.close-course-modal, .close-course-modal-btn');
+
+    if (openCourseModalBtn) {
+        openCourseModalBtn.addEventListener('click', () => {
+            createCourseModal.classList.add('show');
+            populateCreateCourseDropdowns();
+        });
+    }
+
+    closeCourseModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => createCourseModal.classList.remove('show'));
+    });
+
+    const courseSortFilter = document.getElementById('course-sort-filter');
+    [courseInstFilter, courseFacultyFilter, courseDeptFilter, courseYearFilter, courseSemFilter, courseSortFilter].forEach(el => {
+        if (el) el.addEventListener('change', fetchCourses);
+    });
+    if (courseSearch) courseSearch.addEventListener('input', fetchCourses);
+    if (resetCoursesBtn) {
+        resetCoursesBtn.addEventListener('click', () => {
+            if (courseInstFilter) courseInstFilter.value = 'all';
+            if (courseFacultyFilter) courseFacultyFilter.value = 'all';
+            if (courseDeptFilter) courseDeptFilter.value = 'all';
+            if (courseYearFilter) courseYearFilter.value = 'all';
+            if (courseSemFilter) courseSemFilter.value = 'all';
+            if (courseSortFilter) courseSortFilter.value = 'newest';
+            if (courseSearch) courseSearch.value = '';
+            fetchCourses();
+        });
+    }
+
+    if (createCourseForm) {
+        createCourseForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                course_code: document.getElementById('course-code-input').value.trim().toUpperCase(),
+                title: document.getElementById('course-title-input').value.trim(),
+                description: document.getElementById('course-desc-input').value.trim(),
+                department_id: document.getElementById('course-dept-input').value,
+                instructor_id: document.getElementById('course-instructor-input').value,
+                year: parseInt(document.getElementById('course-year-input').value),
+                semester: parseInt(document.getElementById('course-semester-input').value)
+            };
+            try {
+                const res = await authFetch(`${API_BASE_URL}/courses`, { method: 'POST', body: JSON.stringify(payload) });
+                const result = await res.json();
+                if (result.success) {
+                    alert('Course created successfully!');
+                    createCourseModal.classList.remove('show');
+                    createCourseForm.reset();
+                    fetchCourses();
+                } else { alert('Error: ' + result.message); }
+            } catch (err) { alert('Connection error'); }
+        });
+    }
+
+    // Navigation trigger for courses section
+    const currentNavItems = document.querySelectorAll('.nav-item');
+    currentNavItems.forEach(item => {
+        item.addEventListener('click', () => {
+            if (item.getAttribute('data-target') === 'courses') {
+                initCoursesSection();
+            }
+        });
+    });
+
+    // Check if courses view is active on load
+    if (document.querySelector('.nav-item.active[data-target="courses"]')) {
+        initCoursesSection();
+    }
+
+    // --- 3. Support Inbox Mockup ---
+    let tickets = [];
+
+    const supportTableBody = document.getElementById('support-table-body');
+    let currentlyViewedTicketId = null;
+    async function fetchTickets() {
+        try {
+            // Note: If you add support tickets to backend, change this to authFetch
+            // For now, let's keep it as is or try to fetch from /api/system/tickets if you implement it
+            const response = await authFetch(`${API_BASE_URL}/system/tickets`).catch(() => null);
+            if (response && response.status === 200) {
+                const result = await response.json();
+                tickets = result.data;
+            } else {
+                // Fallback mockup
+                tickets = [
+                    { id: '#1045', user_email: 'a.smith@university.edu', subject: 'Forgot Password', status: 'Open', created_at: new Date() },
+                    { id: '#1044', user_email: 'faculty.john@university.edu', subject: 'Cannot upload PDF', status: 'Open', created_at: new Date() }
+                ];
+            }
+            renderSupportTickets();
+        } catch (error) {
+            renderSupportTickets(); // render default
+        }
+    }
+
+    const renderSupportTickets = () => {
+        if (!supportTableBody) return;
+        supportTableBody.innerHTML = '';
+        tickets.forEach(ticket => {
+            const tr = document.createElement('tr');
+            tr.style.cursor = 'pointer';
+            tr.innerHTML = `
+                <td><strong>${ticket.id.substring(0, 5)}</strong></td>
+                <td>${ticket.user_email || 'anonymous'}</td>
+                <td>${ticket.subject}</td>
+                <td><span class="badge" style="background: #fef3c7; color: #d97706;">${ticket.status}</span></td>
+                <td>${timeAgo(new Date(ticket.created_at || new Date()))}</td>
+                <td><button class="btn btn-secondary btn-sm">View Details</button></td>
+            `;
+            tr.addEventListener('click', () => openTicketDetail(ticket.id));
+            supportTableBody.appendChild(tr);
+        });
+    }
+
+    // Modal elements for Ticket Detail
+    const ticketDetailModal = document.getElementById('ticket-detail-modal');
+    const closeTicketModalBtns = document.querySelectorAll('#close-ticket-modal, .close-ticket-modal-btn');
+
+    const openTicketDetail = (id) => {
+        currentlyViewedTicketId = id;
+        const ticket = tickets.find(t => t.id === id);
+        if (!ticket || !ticketDetailModal) return;
+
+        document.getElementById('detail-ticket-id').textContent = ticket.id;
+        document.getElementById('detail-ticket-status').textContent = ticket.status;
+        document.getElementById('detail-ticket-email').textContent = ticket.user_email || 'anonymous';
+        document.getElementById('detail-ticket-subject').textContent = ticket.subject;
+        document.getElementById('detail-ticket-desc').textContent = ticket.description || 'No detailed description provided.';
+        document.getElementById('detail-ticket-date').textContent = new Date(ticket.created_at).toLocaleString();
+
+        // Show/Hide Profile Update specific actions
+        const profileActions = document.getElementById('profile-update-actions');
+        if (profileActions) {
+            if (ticket.subject === 'Profile Update Request') {
+                profileActions.style.display = 'flex';
+            } else {
+                profileActions.style.display = 'none';
+            }
+        }
+
+        ticketDetailModal.classList.add('show');
+    };
+
+    // Profile Update Button Listeners
+    const acceptProfileBtn = document.getElementById('accept-profile-btn');
+    const rejectProfileBtn = document.getElementById('reject-profile-btn');
+
+    if (acceptProfileBtn) {
+        acceptProfileBtn.onclick = async () => {
+            const ticket = tickets.find(t => t.id === currentlyViewedTicketId);
+            if (!ticket) return;
+
+            try {
+                // Send Notification
+                await authFetch(`${API_BASE_URL}/system-messages/send`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        title: 'Profile Update Accepted',
+                        content: 'Your request to update your personal information has been reviewed and accepted by the administrator.',
+                        recipient_type: 'individual',
+                        recipients: [ticket.user_id]
+                    })
+                });
+
+                alert('Profile changes accepted and user has been notified!');
+                ticketDetailModal.classList.remove('show');
+            } catch (error) {
+                console.error('Error notifying user:', error);
+                alert('Changes accepted but failed to notify user.');
+            }
+        };
+    }
+
+    if (rejectProfileBtn) {
+        rejectProfileBtn.onclick = async () => {
+            const ticket = tickets.find(t => t.id === currentlyViewedTicketId);
+            if (!ticket) return;
+
+            if (confirm('Are you sure you want to reject these profile changes? The user will be notified.')) {
+                try {
+                    // Send Notification
+                    await authFetch(`${API_BASE_URL}/system-messages/send`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            title: 'Profile Update Rejected',
+                            content: 'Your request to update your personal information was rejected. Please contact the administrator for more details.',
+                            recipient_type: 'individual',
+                            recipients: [ticket.user_id]
+                        })
+                    });
+
+                    alert('Profile update request rejected and user has been notified.');
+                    ticketDetailModal.classList.remove('show');
+                } catch (error) {
+                    console.error('Error notifying user:', error);
+                    alert('Request rejected but failed to notify user.');
+                }
+            }
+        };
+    }
+
+    closeTicketModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => ticketDetailModal.classList.remove('show'));
+    });
+
+    const resolveTicketBtn = document.getElementById('resolve-ticket-btn');
+    if (resolveTicketBtn) {
+        resolveTicketBtn.addEventListener('click', () => {
+            alert('Ticket marked as resolved (Simulation)');
+            ticketDetailModal.classList.remove('show');
+        });
+    }
+
+    // Add fetchTickets to initDashboard
+    const currentInit = initDashboard;
+    initDashboard = function () {
+        currentInit();
+        fetchTickets();
+    };
+
+    // 6. Action Buttons
+
+    const triggerManualBackupBtn = document.getElementById('trigger-manual-backup');
+    const backupStatusMsg = document.getElementById('backup-status-msg');
+    if (triggerManualBackupBtn && backupStatusMsg) {
+        triggerManualBackupBtn.addEventListener('click', async () => {
+            const originalContent = triggerManualBackupBtn.innerHTML;
+            triggerManualBackupBtn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 1s linear infinite;">sync</span><span class="backup-text">Backing up database...</span>';
+            triggerManualBackupBtn.disabled = true;
+            backupStatusMsg.style.display = 'none';
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/system/backup`, { method: 'POST' });
+                const result = await response.json();
+
+                setTimeout(() => {
+                    triggerManualBackupBtn.innerHTML = originalContent;
+                    triggerManualBackupBtn.disabled = false;
+
+                    if (result.success) {
+                        backupStatusMsg.textContent = result.message;
+                        backupStatusMsg.style.color = '#10b981'; // Success color
+                    } else {
+                        backupStatusMsg.textContent = 'Error: ' + result.message;
+                        backupStatusMsg.style.color = '#ef4444';
+                    }
+                    backupStatusMsg.style.display = 'block';
+                }, 1500);
+            } catch (error) {
+                triggerManualBackupBtn.innerHTML = originalContent;
+                triggerManualBackupBtn.disabled = false;
+                backupStatusMsg.textContent = 'Network error during backup';
+                backupStatusMsg.style.color = '#ef4444';
+                backupStatusMsg.style.display = 'block';
+            }
+        });
+    }
+
+    // Duplicate logoutBtn removed (handled in Section 0)
+
+    // 7. Chart Data Configurations
+    const engagementCtx = document.getElementById('engagement-chart');
+    const pieCtx = document.getElementById('departmentPieChart');
+
+    // Gradient definitions
+    let engagementGradient = null;
+    let hoverGradient = null;
+
+    if (engagementCtx) {
+        const ctx = engagementCtx.getContext('2d');
+        engagementGradient = ctx.createLinearGradient(0, 0, 0, 300);
+        engagementGradient.addColorStop(0, '#3056D3');
+        engagementGradient.addColorStop(1, '#818CF8');
+
+        hoverGradient = '#2DD4BF';
+    }
+
+    const chartDataMap = {
+        day: {
+            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            data: [40, 60, 35, 80, 50, 90, 70]
+        },
+        week: {
+            labels: ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7'],
+            data: [20, 85, 45, 60, 90, 30, 80]
+        },
+        month: {
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+            data: [70, 50, 80, 40, 65, 55, 95]
+        }
+    };
+
+    let engagementChartInstance = null;
+
+    if (engagementCtx) {
+        engagementChartInstance = new Chart(engagementCtx, {
+            type: 'bar',
+            data: {
+                labels: chartDataMap.day.labels,
+                datasets: [{
+                    label: 'Logins',
+                    data: chartDataMap.day.data,
+                    backgroundColor: engagementGradient,
+                    hoverBackgroundColor: hoverGradient,
+                    borderRadius: 6,
+                    borderSkipped: false,
+                    barPercentage: 0.6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                        titleFont: { family: 'Inter', size: 13 },
+                        bodyFont: { family: 'Inter', size: 12 },
+                        padding: 10,
+                        cornerRadius: 6,
+                        yAlign: 'bottom'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#E2E8F0', drawBorder: false },
+                        border: { display: false },
+                        ticks: { color: '#64748B', font: { family: 'Inter' } }
+                    },
+                    x: {
+                        grid: { display: false, drawBorder: false },
+                        border: { display: false },
+                        ticks: { color: '#64748B', font: { family: 'Inter' } }
+                    }
+                }
+            }
+        });
+    }
+
+    if (pieCtx) {
+        new Chart(pieCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Computing', 'Engineering', 'Medicine', 'Social Science', 'Others'],
+                datasets: [{
+                    data: [40, 25, 18, 10, 7],
+                    backgroundColor: [
+                        '#3056D3',
+                        '#10B981',
+                        '#F59E0B',
+                        '#8B5CF6',
+                        '#EF4444'
+                    ],
+                    borderWidth: 2,
+                    borderColor: '#FFFFFF',
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '70%',
+                plugins: {
+                    legend: { display: false }, /* using custom html legend */
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                        titleFont: { family: 'Inter', size: 13 },
+                        bodyFont: { family: 'Inter', size: 12 },
+                        padding: 10,
+                        cornerRadius: 6
+                    }
+                }
+            }
+        });
+    }
+
+    // Chart Toggles
+    const toggleBtns = document.querySelectorAll('.toggle-btn');
+    if (toggleBtns.length > 0 && engagementChartInstance) {
+        toggleBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                toggleBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                const range = btn.getAttribute('data-range');
+                const selectedData = chartDataMap[range] || chartDataMap.day;
+
+                engagementChartInstance.data.labels = selectedData.labels;
+                engagementChartInstance.data.datasets[0].data = selectedData.data;
+                engagementChartInstance.update();
+            });
+        });
+    }
+
+    // 8. Bulk Action Checkbox Logic
+    const bulkActionBar = document.getElementById('bulk-action-bar');
+    const bulkActionCount = document.getElementById('bulk-action-count');
+    const globalEditBtn = document.getElementById('global-edit-btn');
+
+    function attachCheckboxListeners() {
+        const rowCheckboxes = document.querySelectorAll('.row-checkbox');
+        if (bulkActionBar && rowCheckboxes.length > 0) {
+            rowCheckboxes.forEach(checkbox => {
+                checkbox.addEventListener('change', function () {
+                    const tr = this.closest('tr');
+                    if (this.checked) {
+                        tr.classList.add('row-selected');
+                    } else {
+                        tr.classList.remove('row-selected');
+                    }
+
+                    const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
+
+                    if (checkedCount > 0) {
+                        bulkActionBar.style.display = 'flex';
+                        bulkActionCount.textContent = `${checkedCount} User${checkedCount > 1 ? 's' : ''} Selected`;
+
+                        if (globalEditBtn) {
+                            if (checkedCount === 1) {
+                                globalEditBtn.classList.add('active');
+                                globalEditBtn.disabled = false;
+                            } else {
+                                globalEditBtn.classList.remove('active');
+                                globalEditBtn.disabled = true;
+                            }
+                        }
+                    } else {
+                        bulkActionBar.style.display = 'none';
+
+                        if (globalEditBtn) {
+                            globalEditBtn.classList.remove('active');
+                            globalEditBtn.disabled = true;
+                        }
+                    }
+                });
+            });
+        }
+    }
+
+    function attachToggleListeners() {
+        const toggle = document.getElementById('drawer-status-toggle');
+        if (!toggle) return;
+        // Ensure we only attach the listener once
+        if (toggle.dataset.listenerAttached) return;
+        toggle.dataset.listenerAttached = 'true';
+
+        toggle.addEventListener('change', async function () {
+            const id = this.getAttribute('data-id');
+            const isActive = this.checked;
+            try {
+                await authFetch(`${API_BASE_URL}/users/${id}/status`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ is_active: isActive })
+                });
+                fetchUsers();
+
+                const statusText = isActive ? 'Active' : 'Suspended';
+                const statusClass = isActive ? 'status-active' : 'status-suspended';
+                document.getElementById('drawer-status').outerHTML = `<span id="drawer-status"><span class="badge ${statusClass}">${statusText}</span></span>`;
+            } catch (e) {
+                console.error('Error toggling status:', e);
+            }
+        });
+    }
+
+    // 9. Profile Drawer Logic
+    const profileDrawer = document.getElementById('profile-drawer');
+    const closeDrawerBtn = document.getElementById('close-drawer-btn');
+
+    const openDrawerWithRowData = (tr) => {
+        if (!tr || !profileDrawer) return;
+        const avatarSrc = tr.querySelector('.avatar-sm').src;
+        const nameText = tr.cells[1].querySelector('.user-name').textContent;
+        const email = tr.cells[2].textContent;
+        const roleHtml = tr.cells[3].innerHTML;
+        const dept = tr.cells[4].textContent;
+        const statusHtml = tr.cells[5].innerHTML;
+        const userId = tr.querySelector('.row-checkbox').value;
+        const isActiveText = tr.cells[5].textContent.trim();
+        const isActive = isActiveText === 'Active';
+
+        document.getElementById('drawer-avatar').src = avatarSrc;
+        document.getElementById('drawer-name').textContent = nameText;
+        document.getElementById('drawer-email').textContent = email;
+        document.getElementById('drawer-role').outerHTML = `<span id="drawer-role">${roleHtml}</span>`;
+        document.getElementById('drawer-dept').textContent = dept;
+        document.getElementById('drawer-status').outerHTML = `<span id="drawer-status">${statusHtml}</span>`;
+
+        const statusToggle = document.getElementById('drawer-status-toggle');
+        if (statusToggle) {
+            statusToggle.setAttribute('data-id', userId);
+            statusToggle.checked = isActive;
+        }
+
+        profileDrawer.classList.add('open');
+    };
+
+    function attachDrawerListeners() {
+        const clickableNames = document.querySelectorAll('.clickable-name');
+        if (profileDrawer && clickableNames.length > 0) {
+            clickableNames.forEach(nameEl => {
+                // remove existing listener avoiding duplicates
+                const newNameEl = nameEl.cloneNode(true);
+                nameEl.parentNode.replaceChild(newNameEl, nameEl);
+
+                newNameEl.addEventListener('click', function () {
+                    openDrawerWithRowData(this.closest('tr'));
+                });
+            });
+        }
+    }
+
+    if (closeDrawerBtn) {
+        closeDrawerBtn.addEventListener('click', () => {
+            profileDrawer.classList.remove('open');
+        });
+    }
+
+    if (globalEditBtn) {
+        globalEditBtn.addEventListener('click', () => {
+            const checkedCheckbox = document.querySelector('.row-checkbox:checked');
+            if (checkedCheckbox) openDrawerWithRowData(checkedCheckbox.closest('tr'));
+        });
+    }
+
+    async function fetchLogs() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/system/logs`);
+            const result = await response.json();
+            if (result.success) {
+                allLogsData = result.data;
+                renderActivityFeed(allLogsData);
+                renderLogsTable(allLogsData);
+                renderUserTable(); // Refresh user table with latest IP info
+            }
+        } catch (error) {
+            console.error('Error fetching logs:', error);
+        }
+    }
+
+    function renderActivityFeed(logs) {
+        const feedContainer = document.querySelector('.feed-list');
+        if (!feedContainer) return;
+
+        // Filter for system/admin events for the dashboard preview
+        const systemLogs = logs.filter(log => {
+            const user = usersData.find(u => u.id === log.user_id || u.email === log.email);
+            const role = user ? user.role.toLowerCase() : (log.email === 'system' || !log.email ? 'system' : 'unknown');
+            return role === 'admin' || role === 'system' || role === 'administrator';
+        });
+
+        if (systemLogs.length === 0) {
+            feedContainer.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--text-muted);">No recent system events.</div>';
+            return;
+        }
+
+        feedContainer.innerHTML = systemLogs.slice(0, 10).map(log => `
+            <div class="feed-item">
+                <div class="feed-icon" style="background: rgba(48, 86, 211, 0.1); color: var(--primary);">
+                    <span class="material-symbols-outlined">${getIconForAction(log.action)}</span>
+                </div>
+                <div class="feed-content">
+                    <p><strong>${log.first_name || 'System'}</strong> ${formatAction(log.action)} ${log.entity_type || ''}</p>
+                    <span class="feed-time">${timeAgo(new Date(log.created_at))}</span>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderLogsTable(logs) {
+        const logsTableBody = document.getElementById('logs-table-body');
+        if (!logsTableBody) return;
+
+        const activeToggle = document.querySelector('#log-type-toggles .toggle-btn.active');
+        const logType = activeToggle ? activeToggle.getAttribute('data-type') : 'system';
+
+        const filteredLogs = logs.filter(log => {
+            const user = usersData.find(u => u.id === log.user_id || u.email === log.email);
+            const role = user ? user.role.toLowerCase() : (log.email === 'system' || !log.email ? 'system' : 'unknown');
+
+            if (logType === 'system') {
+                return role === 'admin' || role === 'system' || role === 'administrator';
+            } else {
+                return role === 'instructor' || role === 'student';
+            }
+        });
+
+        if (filteredLogs.length === 0) {
+            logsTableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 60px; color: var(--text-muted);">
+                <span class="material-symbols-outlined" style="font-size: 2rem; display: block; margin-bottom: 10px; opacity: 0.5;">history</span>
+                No ${logType} activities recorded yet.</td></tr>`;
+            return;
+        }
+
+        logsTableBody.innerHTML = filteredLogs.map(log => `
+            <tr>
+                <td class="text-muted">${new Date(log.created_at).toLocaleString()}</td>
+                <td>${log.email || 'system'}</td>
+                <td><span class="badge" style="background: #e0f2fe; color: #0369a1;">${log.action}</span></td>
+                <td class="text-muted">${log.ip_address || 'N/A'}</td>
+                <td>${log.action} on ${log.entity_type || 'system'}</td>
+            </tr>
+        `).join('');
+    }
+
+    // Log Type Toggle Listeners
+    const logTypeToggles = document.getElementById('log-type-toggles');
+    const exportLogsBtn = document.getElementById('export-logs-btn');
+
+    if (logTypeToggles) {
+        logTypeToggles.querySelectorAll('.toggle-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                logTypeToggles.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                renderLogsTable(allLogsData);
+            });
+        });
+    }
+
+    if (exportLogsBtn) {
+        exportLogsBtn.addEventListener('click', () => {
+            const activeToggle = document.querySelector('#log-type-toggles .toggle-btn.active');
+            const logType = activeToggle ? activeToggle.getAttribute('data-type') : 'system';
+
+            const filteredLogs = allLogsData.filter(log => {
+                const user = usersData.find(u => u.id === log.user_id || u.email === log.email);
+                const role = user ? user.role.toLowerCase() : (log.email === 'system' || !log.email ? 'system' : 'unknown');
+                if (logType === 'system') {
+                    return role === 'admin' || role === 'system' || role === 'administrator';
+                } else {
+                    return role === 'instructor' || role === 'student';
+                }
+            });
+
+            if (filteredLogs.length === 0) {
+                alert(`No ${logType} logs available to export.`);
+                return;
+            }
+
+            // CSV Generation
+            const headers = ['Timestamp', 'Email/User', 'Action', 'IP Address', 'Entity Type'];
+            const csvRows = filteredLogs.map(log => [
+                new Date(log.created_at).toLocaleString().replace(',', ''),
+                log.email || 'system',
+                log.action,
+                log.ip_address || 'N/A',
+                log.entity_type || 'system'
+            ].map(val => `"${val}"`).join(','));
+
+            const csvContent = [headers.join(','), ...csvRows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const fileName = `ELMS_${logType.toUpperCase()}_LOGS_${new Date().toISOString().slice(0, 10)}.csv`;
+
+            link.setAttribute('href', url);
+            link.setAttribute('download', fileName);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+    }
+
+    function updateChartsWithData(deptBreakdown) {
+        if (!pieCtx || !deptBreakdown) return;
+
+        // Sort by count descending
+        deptBreakdown.sort((a, b) => b.count - a.count);
+
+        const chart = Chart.getChart(pieCtx);
+        if (chart) {
+            chart.data.labels = deptBreakdown.map(d => d.name);
+            chart.data.datasets[0].data = deptBreakdown.map(d => d.count);
+            chart.update();
+
+            const legendContainer = document.querySelector('.donut-legend');
+            if (legendContainer) {
+                const total = deptBreakdown.reduce((sum, d) => sum + d.count, 0);
+                const colors = chart.data.datasets[0].backgroundColor;
+
+                const renderLegendItems = (items, colorOffset = 0) => {
+                    return items.map((d, i) => `
+                        <div class="legend-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+                            <span class="dot" style="width: 10px; height: 10px; border-radius: 50%; background: ${colors[(i + colorOffset) % colors.length]};"></span>
+                            <span style="font-size: 0.85rem; color: var(--text-dark); flex: 1;">${d.name}</span>
+                            <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted);">${Math.round((d.count / total) * 100)}%</span>
+                        </div>
+                    `).join('');
+                };
+
+                const INITIAL_LIMIT = 4;
+                const visibleItems = deptBreakdown.slice(0, INITIAL_LIMIT);
+                const hiddenItems = deptBreakdown.slice(INITIAL_LIMIT);
+
+                legendContainer.innerHTML = `
+                    <div id="visible-depts">${renderLegendItems(visibleItems)}</div>
+                    ${hiddenItems.length > 0 ? `
+                        <div id="hidden-depts" style="display: none;">${renderLegendItems(hiddenItems, INITIAL_LIMIT)}</div>
+                        <button id="see-more-depts" style="background: transparent; border: none; color: var(--primary); font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0; margin-top: 5px;">
+                            See More (+${hiddenItems.length})
+                        </button>
+                    ` : ''}
+                `;
+
+                const seeMoreBtn = document.getElementById('see-more-depts');
+                if (seeMoreBtn) {
+                    seeMoreBtn.addEventListener('click', () => {
+                        const hiddenEl = document.getElementById('hidden-depts');
+                        if (hiddenEl.style.display === 'none') {
+                            hiddenEl.style.display = 'block';
+                            seeMoreBtn.textContent = 'See Less';
+                        } else {
+                            hiddenEl.style.display = 'none';
+                            seeMoreBtn.textContent = `See More (+${hiddenItems.length})`;
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    function getIconForAction(action) {
+        if (action.includes('LOGIN')) return 'login';
+        if (action.includes('CREATE')) return 'add_circle';
+        if (action.includes('UPDATE')) return 'edit';
+        if (action.includes('DELETE')) return 'delete';
+        return 'history';
+    }
+
+    function formatAction(action) {
+        return action.toLowerCase().replace(/_/g, ' ');
+    }
+
+    function timeAgo(date) {
+        const seconds = Math.floor((new Date() - date) / 1000);
+        let interval = seconds / 31536000;
+        if (interval > 1) return Math.floor(interval) + " years ago";
+        interval = seconds / 2592000;
+        if (interval > 1) return Math.floor(interval) + " months ago";
+        interval = seconds / 86400;
+        if (interval > 1) return Math.floor(interval) + " days ago";
+        interval = seconds / 3600;
+        if (interval > 1) return Math.floor(interval) + " hours ago";
+        interval = seconds / 60;
+        if (interval > 1) return Math.floor(interval) + " minutes ago";
+        return Math.floor(seconds) + " seconds ago";
+    }
+
+    // Select Users Mode Logic
+    const toggleSelectModeBtn = document.getElementById('toggle-select-mode-btn');
+    const toggleSelectText = document.getElementById('toggle-select-text');
+    const usersTable = document.getElementById('users-table');
+
+    if (toggleSelectModeBtn && usersTable) {
+        toggleSelectModeBtn.addEventListener('click', () => {
+            const isSelectMode = usersTable.classList.toggle('select-mode');
+
+            if (isSelectMode) {
+                toggleSelectText.textContent = 'Cancel Selection';
+                toggleSelectModeBtn.classList.remove('btn-secondary');
+                toggleSelectModeBtn.classList.add('btn-primary');
+            } else {
+                toggleSelectText.textContent = 'Select Users';
+                toggleSelectModeBtn.classList.remove('btn-primary');
+                toggleSelectModeBtn.classList.add('btn-secondary');
+
+                // Uncheck all boxes
+                const checkboxes = document.querySelectorAll('.row-checkbox');
+                checkboxes.forEach(cb => {
+                    cb.checked = false;
+                    const tr = cb.closest('tr');
+                    if (tr) tr.classList.remove('row-selected');
+                });
+
+                // Hide bulk action bar
+                const bulkActionBar = document.getElementById('bulk-action-bar');
+                if (bulkActionBar) bulkActionBar.style.display = 'none';
+            }
+        });
+    }
+
+    // --- 6. System Messaging Logic ---
+    let selectedUsersForMessage = [];
+    const sendMessageModal = document.getElementById('send-message-modal');
+    const openSendMessageModalBtn = document.getElementById('open-send-message-modal');
+    const closeMessageModalBtns = document.querySelectorAll('.close-message-modal, .close-message-modal-btn');
+    const sendMessageForm = document.getElementById('send-message-form');
+    const messageRecipientType = document.getElementById('message-recipient-type');
+    const individualRecipientsGroup = document.getElementById('individual-recipients-group');
+    const filterRecipientsGroup = document.getElementById('filter-recipients-group');
+    const messageSelectedBtn = document.getElementById('message-selected-btn');
+
+    async function fetchSystemMessages() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/system-messages/sent`);
+            const result = await response.json();
+            if (result.success) {
+                renderMessagesTable(result.data);
+                updateMessageStats(result.data);
+            }
+        } catch (error) {
+            console.error('Error fetching system messages:', error);
+        }
+    }
+
+    function renderMessagesTable(messages) {
+        const tableBody = document.getElementById('messages-table-body');
+        if (!tableBody) return;
+
+        if (messages.length === 0) {
+            tableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);">No messages sent yet.</td></tr>';
+            return;
+        }
+
+        tableBody.innerHTML = messages.map(msg => {
+            const date = new Date(msg.created_at).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            let recipientsDisplay = '-';
+            if (msg.recipient_type === 'all') {
+                recipientsDisplay = 'All Users';
+            } else if (msg.recipient_type === 'individual') {
+                recipientsDisplay = `${msg.recipients ? msg.recipients.length : 0} Selected Users`;
+            } else if (msg.recipient_type === 'filtered') {
+                const f = msg.recipients;
+                const parts = [];
+                if (f.roles && f.roles.length > 0) parts.push(`Roles: ${f.roles.join(', ')}`);
+                if (f.departments && f.departments.length > 0) parts.push(`Depts: ${f.departments.length}`);
+                if (f.years && f.years.length > 0) parts.push(`Years: ${f.years.join(', ')}`);
+                recipientsDisplay = parts.join(' | ') || 'Filters Applied';
+            }
+
+            return `
+                <tr>
+                    <td class="text-muted">${date}</td>
+                    <td><strong>${msg.title}</strong></td>
+                    <td><span class="badge ${msg.recipient_type === 'all' ? 'role-admin' : (msg.recipient_type === 'individual' ? 'role-instructor' : 'role-student')}">${msg.recipient_type.toUpperCase()}</span></td>
+                    <td class="text-muted" title="${JSON.stringify(msg.recipients).replace(/"/g, '&quot;')}">${recipientsDisplay}</td>
+                    <td style="text-align: center;">
+                        <button class="btn btn-secondary btn-sm" onclick="alert('Message Content:\\n\\n${msg.content.replace(/'/g, "\\'").replace(/\n/g, "\\n")}')">View</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function updateMessageStats(messages) {
+        const totalEl = document.getElementById('total-messages-sent');
+        const broadcastEl = document.getElementById('total-broadcasts');
+        const directEl = document.getElementById('total-direct-messages');
+
+        if (totalEl) totalEl.textContent = messages.length;
+        if (broadcastEl) broadcastEl.textContent = messages.filter(m => m.recipient_type === 'all').length;
+        if (directEl) directEl.textContent = messages.filter(m => m.recipient_type === 'individual').length;
+    }
+
+    if (openSendMessageModalBtn) {
+        openSendMessageModalBtn.addEventListener('click', () => {
+            selectedUsersForMessage = [];
+            updateSelectedRecipientsUI();
+            messageRecipientType.value = 'all';
+            individualRecipientsGroup.style.display = 'none';
+            filterRecipientsGroup.style.display = 'none';
+            sendMessageModal.classList.add('show');
+            populateDeptCheckboxes();
+        });
+    }
+
+    if (messageSelectedBtn) {
+        messageSelectedBtn.addEventListener('click', () => {
+            const selectedCheckboxes = document.querySelectorAll('.row-checkbox:checked');
+            selectedUsersForMessage = Array.from(selectedCheckboxes).map(cb => {
+                const tr = cb.closest('tr');
+                const name = tr.querySelector('.user-name').textContent;
+                return { id: cb.value, name: name };
+            });
+
+            if (selectedUsersForMessage.length === 0) {
+                alert('Please select at least one user.');
+                return;
+            }
+
+            messageRecipientType.value = 'individual';
+            individualRecipientsGroup.style.display = 'block';
+            filterRecipientsGroup.style.display = 'none';
+            updateSelectedRecipientsUI();
+            sendMessageModal.classList.add('show');
+        });
+    }
+
+    function updateSelectedRecipientsUI() {
+        const listContainer = document.getElementById('selected-recipients-list');
+        if (!listContainer) return;
+
+        listContainer.innerHTML = selectedUsersForMessage.map(user => `
+            <span class="badge role-instructor" style="display: flex; align-items: center; gap: 5px; background: rgba(48, 86, 211, 0.1); color: var(--primary); padding: 4px 10px; border-radius: 6px;">
+                ${user.name}
+                <span class="material-symbols-outlined" style="font-size: 14px; cursor: pointer;" onclick="removeRecipientFromMessage('${user.id}')">close</span>
+            </span>
+        `).join('');
+
+        if (selectedUsersForMessage.length === 0 && messageRecipientType.value === 'individual') {
+            listContainer.innerHTML = '<span class="text-muted" style="font-size: 0.85rem;">No users selected. Select from Users directory.</span>';
+        }
+    }
+
+    window.removeRecipientFromMessage = function (id) {
+        selectedUsersForMessage = selectedUsersForMessage.filter(u => u.id !== id);
+        updateSelectedRecipientsUI();
+    };
+
+    if (messageRecipientType) {
+        messageRecipientType.addEventListener('change', (e) => {
+            const type = e.target.value;
+            individualRecipientsGroup.style.display = type === 'individual' ? 'block' : 'none';
+            filterRecipientsGroup.style.display = type === 'filtered' ? 'block' : 'none';
+
+            if (type === 'filtered') {
+                populateDeptCheckboxes();
+            }
+        });
+    }
+
+    function populateDeptCheckboxes() {
+        const container = document.getElementById('msg-dept-checkboxes');
+        if (!container || container.innerHTML !== '') return;
+
+        container.innerHTML = allDepartments.map(d => `
+            <label style="font-size: 0.85rem; font-weight: normal; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                <input type="checkbox" name="target-dept" value="${d.name}"> ${d.name}
+            </label>
+        `).join('');
+    }
+
+    closeMessageModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => sendMessageModal.classList.remove('show'));
+    });
+
+    if (sendMessageForm) {
+        sendMessageForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const type = messageRecipientType.value;
+            const title = document.getElementById('message-title').value;
+            const content = document.getElementById('message-content').value;
+
+            let recipients = null;
+            if (type === 'individual') {
+                recipients = selectedUsersForMessage.map(u => u.id);
+                if (recipients.length === 0) {
+                    alert('Please select at least one recipient.');
+                    return;
+                }
+            } else if (type === 'filtered') {
+                const roles = Array.from(document.querySelectorAll('input[name="target-role"]:checked')).map(cb => cb.value);
+                const years = Array.from(document.querySelectorAll('input[name="target-year"]:checked')).map(cb => cb.value);
+                const depts = Array.from(document.querySelectorAll('input[name="target-dept"]:checked')).map(cb => cb.value);
+                recipients = { roles, years, departments: depts };
+            }
+
+            try {
+                const btn = document.getElementById('confirm-send-message');
+                btn.disabled = true;
+                const originalHtml = btn.innerHTML;
+                btn.innerHTML = 'Sending...';
+
+                const response = await authFetch(`${API_BASE_URL}/system-messages/send`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        title,
+                        content,
+                        recipient_type: type,
+                        recipients
+                    })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Message sent successfully!');
+                    sendMessageModal.classList.remove('show');
+                    sendMessageForm.reset();
+                    fetchSystemMessages();
+                } else {
+                    alert('Failed to send message: ' + result.message);
+                }
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            } catch (error) {
+                console.error('Error sending message:', error);
+                alert('An error occurred while sending the message.');
+                const btn = document.getElementById('confirm-send-message');
+                btn.disabled = false;
+                btn.innerHTML = '<span class="material-symbols-outlined">send</span> Send Message';
+            }
+        });
+    }
+
+    // Academic Calendar Modal Logic
+    const calendarModal = document.getElementById('upload-calendar-modal');
+    const openCalendarModalBtn = document.getElementById('open-upload-calendar-modal');
+    const closeCalendarModalBtns = document.querySelectorAll('.close-calendar-modal, .close-calendar-modal-btn');
+    const uploadCalendarForm = document.getElementById('upload-calendar-form');
+    const calendarDropZone = document.getElementById('calendar-drop-zone');
+    const calendarFileInput = document.getElementById('actual-calendar-file');
+    const calendarFileName = document.getElementById('calendar-file-name');
+
+    if (openCalendarModalBtn) {
+        openCalendarModalBtn.addEventListener('click', () => {
+            if (calendarModal) calendarModal.classList.add('show');
+        });
+    }
+
+    closeCalendarModalBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (calendarModal) calendarModal.classList.remove('show');
+        });
+    });
+
+    if (calendarDropZone && calendarFileInput) {
+        calendarDropZone.addEventListener('click', () => calendarFileInput.click());
+        calendarFileInput.addEventListener('change', () => {
+            const file = calendarFileInput.files[0];
+            if (file) {
+                calendarFileName.textContent = file.name;
+                calendarFileName.style.color = 'var(--primary)';
+                calendarDropZone.style.borderColor = 'var(--primary)';
+            }
+        });
+
+        // Simple drag and drop
+        calendarDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            calendarDropZone.style.borderColor = 'var(--primary)';
+            calendarDropZone.style.background = 'rgba(48, 86, 211, 0.05)';
+        });
+
+        calendarDropZone.addEventListener('dragleave', () => {
+            calendarDropZone.style.borderColor = '#cbd5e1';
+            calendarDropZone.style.background = '#f8fafc';
+        });
+
+        calendarDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const files = e.dataTransfer.files;
+            if (files.length) {
+                calendarFileInput.files = files;
+                calendarFileName.textContent = files[0].name;
+                calendarFileName.style.color = 'var(--primary)';
+            }
+        });
+    }
+
+    if (uploadCalendarForm) {
+        uploadCalendarForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const submitBtn = document.getElementById('submit-calendar-btn');
+            const progressContainer = document.getElementById('calendar-upload-progress-container');
+            const progressBar = document.getElementById('calendar-upload-progress-bar');
+            const progressPercent = document.getElementById('calendar-upload-percentage');
+            const statusText = document.getElementById('calendar-upload-status-text');
+
+            const formData = new FormData();
+            formData.append('title', document.getElementById('calendar-title-input').value);
+            formData.append('academic_year', document.getElementById('calendar-year-input').value);
+
+            const fileItem = calendarFileInput.files[0];
+            if (!fileItem) {
+                alert('Please select a calendar file to upload');
+                return;
+            }
+            formData.append('file', fileItem);
+
+            try {
+                submitBtn.disabled = true;
+                progressContainer.style.display = 'block';
+                statusText.textContent = 'Uploading Calendar...';
+
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', `${API_BASE_URL}/calendars/upload`, true);
+                xhr.setRequestHeader('Authorization', `Bearer ${localStorage.getItem('token')}`);
+
+                xhr.upload.onprogress = (event) => {
+                    if (event.lengthComputable) {
+                        const percent = Math.round((event.loaded / event.total) * 100);
+                        progressBar.style.width = percent + '%';
+                        progressPercent.textContent = percent + '%';
+                    }
+                };
+
+                xhr.onload = function () {
+                    try {
+                        const response = JSON.parse(xhr.responseText);
+                        if (xhr.status >= 200 && xhr.status < 300 && response.success) {
+                            statusText.textContent = 'Upload Successful!';
+                            statusText.style.color = '#16a34a';
+                            setTimeout(() => {
+                                if (calendarModal) calendarModal.classList.remove('show');
+                                uploadCalendarForm.reset();
+                                progressContainer.style.display = 'none';
+                                submitBtn.disabled = false;
+                                calendarFileName.textContent = 'Supported: .pdf, .jpg, .png';
+                                fetchCalendars();
+                            }, 1200);
+                        } else {
+                            alert('Upload failed: ' + (response.message || 'Unknown error'));
+                            submitBtn.disabled = false;
+                            progressContainer.style.display = 'none';
+                        }
+                    } catch (e) {
+                        console.error('Json parse error:', xhr.responseText);
+                        alert('Upload failed: Server returned an invalid response. This often happens if the backend route is missing or the server is down.');
+                        submitBtn.disabled = false;
+                        progressContainer.style.display = 'none';
+                    }
+                };
+
+                xhr.onerror = () => { throw new Error('Network error during upload'); };
+                xhr.send(formData);
+
+            } catch (error) {
+                console.error('Calendar Upload Error:', error);
+                alert('Error: ' + error.message);
+                submitBtn.disabled = false;
+                progressContainer.style.display = 'none';
+            }
+        });
+    }
+
+    let allCalendars = [];
+    async function fetchCalendars() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/calendars`);
+            const result = await response.json();
+            if (result.success) {
+                allCalendars = result.data;
+                renderCalendars();
+            }
+        } catch (error) {
+            console.error('Error fetching calendars:', error);
+        }
+    }
+
+    function renderCalendars() {
+        const container = document.getElementById('calendars-list-container');
+        if (!container) return;
+
+        if (allCalendars.length === 0) {
+            container.innerHTML = `
+                <div class="card" style="padding: 40px; text-align: center;">
+                    <span class="material-symbols-outlined" style="font-size: 3rem; color: var(--text-muted); margin-bottom: 15px; display: block;">event_available</span>
+                    <h3 style="margin-bottom: 8px;">No Academic Calendars Found</h3>
+                    <p class="text-muted">Upload university calendars to share important dates with students and staff.</p>
+                </div>
+            `;
+            return;
+        }
+
+        let html = `
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Academic Calendar</th>
+                            <th>Year</th>
+                            <th>Uploaded By</th>
+                            <th>Upload Date</th>
+                            <th style="text-align: center;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+
+        allCalendars.forEach(cal => {
+            const date = new Date(cal.created_at).toLocaleDateString('en-US', {
+                year: 'numeric', month: 'short', day: 'numeric'
+            });
+
+            html += `
+                <tr>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span class="material-symbols-outlined" style="color: var(--primary);">calendar_month</span>
+                            <span style="font-weight: 600;">${cal.title}</span>
+                        </div>
+                    </td>
+                    <td><span class="badge" style="background: #e0f2fe; color: #0369a1;">${cal.academic_year}</span></td>
+                    <td class="text-muted">${cal.uploaded_by_name || 'Admin'}</td>
+                    <td class="text-muted">${date}</td>
+                    <td style="text-align: center;">
+                        <div style="display: flex; gap: 8px; justify-content: center;">
+                            <a href="${API_BASE_URL.replace('/api', '')}/${cal.file_path.replace(/\\/g, '/')}" target="_blank" class="btn btn-secondary btn-sm" title="View">
+                                <span class="material-symbols-outlined" style="font-size: 1.1rem;">visibility</span>
+                            </a>
+                            <button class="btn btn-secondary btn-sm" onclick="deleteCalendarHandler('${cal.id}')" style="color: #ef4444;">
+                                <span class="material-symbols-outlined" style="font-size: 1.1rem;">delete</span>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+
+        html += `</tbody></table></div>`;
+        container.innerHTML = html;
+    }
+
+    async function deleteCalendarHandler(id) {
+        if (!confirm('Permanently delete this calendar?')) return;
+        try {
+            const response = await authFetch(`${API_BASE_URL}/calendars/${id}`, { method: 'DELETE' });
+            const result = await response.json();
+            if (result.success) {
+                fetchCalendars();
+            } else {
+                alert('Error: ' + result.message);
+            }
+        } catch (error) {
+            console.error('Delete error:', error);
+        }
+    }
+    window.deleteCalendarHandler = deleteCalendarHandler;
+
+    // Add listener to fetch calendars when navigating to the tab
+    navItems.forEach(item => {
+        item.addEventListener('click', () => {
+            const target = item.getAttribute('data-target');
+            if (target === 'academic-calendars') {
+                fetchCalendars();
+            }
+        });
+    });
+
+    function initReportsPage() {
+        const exportUsersBtn = document.querySelector('#reports .btn-primary');
+        const exportEnrollmentsBtn = document.querySelector('#reports .btn-secondary');
+
+        if (exportUsersBtn && !exportUsersBtn.hasListener) {
+            exportUsersBtn.addEventListener('click', async () => {
+                try {
+                    exportUsersBtn.disabled = true;
+                    const originalHtml = exportUsersBtn.innerHTML;
+                    exportUsersBtn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 2s linear infinite; vertical-align: middle;">sync</span> Exporting...';
+
+                    const response = await authFetch(`${API_BASE_URL}/system/export/users`);
+                    const result = await response.json();
+
+                    if (result.success) {
+                        downloadCSV(result.data, 'user_activity_report.csv');
+                    } else {
+                        alert('Export failed: ' + result.message);
+                    }
+                    exportUsersBtn.innerHTML = originalHtml;
+                    exportUsersBtn.disabled = false;
+                } catch (error) {
+                    console.error('Export error:', error);
+                    alert('Export failed');
+                    exportUsersBtn.disabled = false;
+                }
+            });
+            exportUsersBtn.hasListener = true;
+        }
+
+        if (exportEnrollmentsBtn && !exportEnrollmentsBtn.hasListener) {
+            exportEnrollmentsBtn.addEventListener('click', async () => {
+                try {
+                    exportEnrollmentsBtn.disabled = true;
+                    const originalHtml = exportEnrollmentsBtn.innerHTML;
+                    exportEnrollmentsBtn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 2s linear infinite; vertical-align: middle;">sync</span> Exporting...';
+
+                    const response = await authFetch(`${API_BASE_URL}/system/export/enrollments`);
+                    const result = await response.json();
+
+                    if (result.success) {
+                        downloadCSV(result.data, 'course_enrollments_report.csv');
+                    } else {
+                        alert('Export failed: ' + result.message);
+                    }
+                    exportEnrollmentsBtn.innerHTML = originalHtml;
+                    exportEnrollmentsBtn.disabled = false;
+                } catch (error) {
+                    console.error('Export error:', error);
+                    alert('Export failed');
+                    exportEnrollmentsBtn.disabled = false;
+                }
+            });
+            exportEnrollmentsBtn.hasListener = true;
+        }
+    }
+
+    function downloadCSV(data, fileName) {
+        if (!data || !data.length) {
+            alert('No data available to export');
+            return;
+        }
+        const headers = Object.keys(data[0]);
+        const csvRows = [
+            headers.join(','),
+            ...data.map(row => headers.map(header => {
+                let val = row[header] === null ? '' : row[header];
+                if (typeof val === 'string') val = val.replace(/"/g, '""');
+                return `"${val}"`;
+            }).join(','))
+        ].join('\n');
+
+        const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', fileName);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // --- 7. Settings & Maintenance Logic ---
+    async function fetchSystemSettings() {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/system/config`);
+            const result = await response.json();
+
+            if (result.success) {
+                systemConfig = result.data;
+                const yearSel = document.getElementById('settings-academic-year');
+                const semSel = document.getElementById('settings-semester');
+                const maintToggle = document.getElementById('settings-maintenance-mode');
+                const regToggle = document.getElementById('settings-allow-registration');
+
+                const deletePassInput = document.getElementById('settings-delete-user-pass');
+                const backupLockInput = document.getElementById('settings-backup-lock-pass');
+
+                if (yearSel) yearSel.value = systemConfig.current_academic_year || '2025/26';
+                if (semSel) semSel.value = systemConfig.current_semester || '1';
+                if (maintToggle) maintToggle.checked = systemConfig.maintenance_mode === 'true';
+                if (regToggle) regToggle.checked = systemConfig.allow_registration === 'true';
+
+                if (deletePassInput) deletePassInput.value = systemConfig.delete_user_password || '';
+                if (backupLockInput) backupLockInput.value = systemConfig.backup_lock_password || '';
+            }
+        } catch (error) {
+            console.error('Error fetching settings:', error);
+        }
+    }
+
+    async function updateSystemSettings(updates) {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/system/config`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(updates)
+            });
+            const result = await response.json();
+            if (result.success) {
+                // Update local config
+                Object.assign(systemConfig, updates);
+            }
+            return result.success;
+        } catch (error) {
+            console.error('Error updating settings:', error);
+            return false;
+        }
+    }
+
+    // Change Admin Password
+    const changeAdminPassBtn = document.getElementById('btn-change-admin-pass');
+    if (changeAdminPassBtn) {
+        changeAdminPassBtn.addEventListener('click', async () => {
+            const currentPassword = document.getElementById('settings-admin-old-pass').value;
+            const newPassword = document.getElementById('settings-admin-new-pass').value;
+
+            if (!currentPassword || !newPassword) {
+                alert('Please enter both current and new passwords');
+                return;
+            }
+
+            changeAdminPassBtn.disabled = true;
+            changeAdminPassBtn.textContent = 'Changing...';
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/users/change-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ currentPassword, newPassword })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Admin password changed successfully');
+                    document.getElementById('settings-admin-old-pass').value = '';
+                    document.getElementById('settings-admin-new-pass').value = '';
+                } else {
+                    alert('Error: ' + result.message);
+                }
+            } catch (err) {
+                alert('Connection error');
+            } finally {
+                changeAdminPassBtn.disabled = false;
+                changeAdminPassBtn.textContent = 'Update Login Password';
+            }
+        });
+    }
+
+    // Save Action Passwords
+    const saveActionPassBtn = document.getElementById('btn-save-action-passwords');
+    if (saveActionPassBtn) {
+        saveActionPassBtn.addEventListener('click', async () => {
+            const updates = {
+                delete_user_password: document.getElementById('settings-delete-user-pass').value,
+                backup_lock_password: document.getElementById('settings-backup-lock-pass').value
+            };
+
+            saveActionPassBtn.disabled = true;
+            saveActionPassBtn.textContent = 'Saving...';
+
+            const success = await updateSystemSettings(updates);
+            if (success) {
+                alert('Special action passwords updated successfully');
+            } else {
+                alert('Failed to update credentials');
+            }
+
+            saveActionPassBtn.disabled = false;
+            saveActionPassBtn.textContent = 'Save Action Passwords';
+        });
+    }
+
+    // Trigger Manual Backup
+    const backupBtn = document.getElementById('trigger-manual-backup');
+    if (backupBtn) {
+        backupBtn.addEventListener('click', async () => {
+            const icon = backupBtn.querySelector('.backup-icon');
+            const text = backupBtn.querySelector('.backup-text');
+            const msg = document.getElementById('backup-status-msg');
+
+            backupBtn.disabled = true;
+            if (icon) icon.style.animation = 'spin 1.5s linear infinite';
+            if (text) text.textContent = 'Processing Backup...';
+
+            try {
+                const response = await authFetch(`${API_BASE_URL}/system/backup`, { method: 'POST' });
+                const result = await response.json();
+
+                if (result.success) {
+                    if (msg) {
+                        msg.textContent = 'Backup completed successfully!';
+                        msg.style.display = 'block';
+                        msg.style.color = '#059669';
+                    }
+                }
+            } catch (err) {
+                if (msg) {
+                    msg.textContent = 'Backup failed: ' + err.message;
+                    msg.style.display = 'block';
+                    msg.style.color = '#dc2626';
+                }
+            } finally {
+                if (icon) icon.style.animation = 'none';
+                if (text) text.textContent = 'Trigger Manual Backup';
+                backupBtn.disabled = false;
+                setTimeout(() => { if (msg) msg.style.display = 'none'; }, 5000);
+            }
+        });
+    }
+
+    // Save Academic Config
+    const saveAcademicBtn = document.getElementById('save-academic-settings');
+    if (saveAcademicBtn) {
+        saveAcademicBtn.addEventListener('click', async () => {
+            const updates = {
+                current_academic_year: document.getElementById('settings-academic-year').value,
+                current_semester: document.getElementById('settings-semester').value
+            };
+            saveAcademicBtn.disabled = true;
+            saveAcademicBtn.textContent = 'Saving...';
+            const res = await updateSystemSettings(updates);
+            if (res) alert('Academic configuration saved.');
+            saveAcademicBtn.disabled = false;
+            saveAcademicBtn.textContent = 'Save Config';
+        });
+    }
+
+    // Maintenance Mode
+    const maintenanceToggle = document.getElementById('settings-maintenance-mode');
+    if (maintenanceToggle) {
+        maintenanceToggle.addEventListener('change', async () => {
+            await updateSystemSettings({ maintenance_mode: maintenanceToggle.checked });
+        });
+    }
+
+    // Registration Toggle
+    const registrationToggle = document.getElementById('settings-allow-registration');
+    if (registrationToggle) {
+        registrationToggle.addEventListener('change', async () => {
+            await updateSystemSettings({ allow_registration: registrationToggle.checked });
+        });
+    }
+
+    // Dark Mode Toggle
+    const darkModeToggle = document.getElementById('settings-dark-mode');
+    if (darkModeToggle) {
+        if (localStorage.getItem('admin-theme') === 'dark') {
+            document.body.classList.add('dark-theme');
+            darkModeToggle.checked = true;
+        }
+        darkModeToggle.addEventListener('change', () => {
+            if (darkModeToggle.checked) {
+                document.body.classList.add('dark-theme');
+                localStorage.setItem('admin-theme', 'dark');
+            } else {
+                document.body.classList.remove('dark-theme');
+                localStorage.setItem('admin-theme', 'light');
+            }
+        });
+    }
+
+    // Final Initialization
+    if (localStorage.getItem('token')) {
+        initDashboard();
+        // Update admin name in UI
+        const adminData = JSON.parse(localStorage.getItem('adminUser') || '{}');
+        const adminNameElements = document.querySelectorAll('.admin-name');
+        adminNameElements.forEach(el => el.textContent = `${adminData.first_name || 'Admin'} ${adminData.last_name || 'User'}`);
+    }
+});
