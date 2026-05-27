@@ -3485,11 +3485,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (profileDrawer) profileDrawer.classList.remove('open');
+
+        const resetPasswordBtn = document.getElementById('full-profile-reset-password-btn');
+        if (resetPasswordBtn) {
+            resetPasswordBtn.setAttribute('data-id', userId);
+        }
     }
 
     if (drawerViewProfileBtn) {
         drawerViewProfileBtn.addEventListener('click', () => {
             openFullUserProfilePage();
+        });
+    }
+
+    const fullProfileResetPasswordBtn = document.getElementById('full-profile-reset-password-btn');
+    if (fullProfileResetPasswordBtn) {
+        fullProfileResetPasswordBtn.addEventListener('click', async () => {
+            const userId = fullProfileResetPasswordBtn.getAttribute('data-id');
+            if (!userId || userId === '-') return;
+
+            if (confirm('Are you sure you want to reset this user\'s password to the default (123456)?')) {
+                try {
+                    const response = await authFetch(`${API_BASE_URL}/users/${userId}/reset-password`, {
+                        method: 'PATCH'
+                    });
+                    const result = await response.json();
+                    if (result.success) {
+                        alert(result.message || 'Password reset to default successfully.');
+                    } else {
+                        alert(`Error: ${result.message}`);
+                    }
+                } catch (error) {
+                    console.error('Error resetting password:', error);
+                    alert('An error occurred while resetting password.');
+                }
+            }
         });
     }
 
