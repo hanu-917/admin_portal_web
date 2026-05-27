@@ -1245,6 +1245,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.success) {
                 usersData = result.data.map(u => {
                     const isOnline = u.is_online || realActiveUserIds.has(u.id);
+                    const accountStatus = u.account_status || (u.is_active ? 'active' : 'suspended');
+                    let status, statusClass;
+                    if (isOnline && accountStatus === 'active') {
+                        status = 'Online'; statusClass = 'status-online';
+                    } else if (accountStatus === 'pending') {
+                        status = 'Pending'; statusClass = 'status-pending';
+                    } else if (accountStatus === 'suspended') {
+                        status = 'Suspended'; statusClass = 'status-suspended';
+                    } else {
+                        status = 'Active'; statusClass = 'status-active';
+                    }
                     return {
                         id: u.id,
                         title: u.title || '-',
@@ -1261,9 +1272,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         year: u.year || '-',
                         section: u.section || '-',
                         institutional_id: u.institutional_id || '',
-                        isOnline: isOnline,
-                        status: isOnline ? 'Online' : (u.is_active ? 'Active' : 'Suspended'),
-                        statusClass: isOnline ? 'status-online' : (u.is_active ? 'status-active' : 'status-suspended'),
+                        isOnline,
+                        accountStatus,
+                        status,
+                        statusClass,
                         avatarBg: 'dcfce7',
                         avatarColor: '166534'
                     };
@@ -1741,6 +1753,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const matchStatus = status === 'all' ||
                 (status === 'online' && user.isOnline) ||
                 (status === 'active' && user.status === 'Active') ||
+                (status === 'pending' && user.status === 'Pending') ||
                 (status === 'suspended' && user.status === 'Suspended');
             const matchFaculty = faculty === 'all' || user.faculty === faculty;
             const matchDept = dept === 'all' || user.dept === dept;
@@ -3031,13 +3044,14 @@ document.addEventListener('DOMContentLoaded', () => {
         statusPieChartInstance = new Chart(statusPieCtx, {
             type: 'doughnut',
             data: {
-                labels: ['Online', 'Active', 'Suspended'],
+                labels: ['Online', 'Active', 'Pending', 'Suspended'],
                 datasets: [{
-                    data: [0, 0, 0],
+                    data: [0, 0, 0, 0],
                     backgroundColor: [
-                        '#10B981', // green for online
-                        '#3B82F6', // blue for active
-                        '#EF4444'  // red for suspended
+                        '#10B981', // green  – online
+                        '#3B82F6', // blue   – active
+                        '#F59E0B', // amber  – pending
+                        '#EF4444'  // red    – suspended
                     ],
                     borderWidth: 2,
                     borderColor: '#FFFFFF',
@@ -3065,17 +3079,16 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateStatusPieChart(users) {
         if (!statusPieChartInstance) return;
 
-        let onlineCount = 0;
-        let activeCount = 0;
-        let suspendedCount = 0;
+        let onlineCount = 0, activeCount = 0, pendingCount = 0, suspendedCount = 0;
 
         users.forEach(u => {
             if (u.status === 'Online') onlineCount++;
             else if (u.status === 'Active') activeCount++;
+            else if (u.status === 'Pending') pendingCount++;
             else suspendedCount++;
         });
 
-        statusPieChartInstance.data.datasets[0].data = [onlineCount, activeCount, suspendedCount];
+        statusPieChartInstance.data.datasets[0].data = [onlineCount, activeCount, pendingCount, suspendedCount];
         statusPieChartInstance.update();
 
         const legendContainer = document.getElementById('status-donut-legend');
@@ -3088,6 +3101,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-dark);">
                     <span style="width: 10px; height: 10px; border-radius: 50%; background: #3B82F6;"></span>
                     Active (${activeCount})
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-dark);">
+                    <span style="width: 10px; height: 10px; border-radius: 50%; background: #F59E0B;"></span>
+                    Pending (${pendingCount})
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-dark);">
                     <span style="width: 10px; height: 10px; border-radius: 50%; background: #EF4444;"></span>
@@ -3248,11 +3265,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function attachToggleListeners() {
-        const toggle = document.getElementById('drawer-status-toggle');
-        if (!toggle) return;
-        // Ensure we only attach the listener once
-        if (toggle.dataset.listenerAttached) return;
+    function attachFullProfileStatusToggle() {
+        const toggle = document.getElementById('full-profile-status-toggle');
+        if (!toggle || toggle.dataset.listenerAttached) return;
         toggle.dataset.listenerAttached = 'true';
 
         toggle.addEventListener('change', async function () {
@@ -3267,7 +3282,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const statusText = isActive ? 'Active' : 'Suspended';
                 const statusClass = isActive ? 'status-active' : 'status-suspended';
-                document.getElementById('drawer-status').outerHTML = `<span id="drawer-status"><span class="badge ${statusClass}">${statusText}</span></span>`;
+                const badge = document.getElementById('full-profile-status-badge');
+                if (badge) badge.outerHTML = `<span id="full-profile-status-badge" class="badge ${statusClass}">${statusText}</span>`;
             } catch (e) {
                 console.error('Error toggling status:', e);
             }
@@ -3285,23 +3301,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const email = tr.cells[2].textContent;
         const roleHtml = tr.cells[3].innerHTML;
         const dept = tr.cells[4].textContent;
-        const statusHtml = tr.cells[5].innerHTML;
         const userId = tr.querySelector('.row-checkbox').value;
-        const isActiveText = tr.cells[5].textContent.trim();
-        const isActive = isActiveText === 'Active';
 
         document.getElementById('drawer-avatar').src = avatarSrc;
         document.getElementById('drawer-name').textContent = nameText;
         document.getElementById('drawer-email').textContent = email;
         document.getElementById('drawer-role').outerHTML = `<span id="drawer-role">${roleHtml}</span>`;
         document.getElementById('drawer-dept').textContent = dept;
-        document.getElementById('drawer-status').outerHTML = `<span id="drawer-status">${statusHtml}</span>`;
-
-        const statusToggle = document.getElementById('drawer-status-toggle');
-        if (statusToggle) {
-            statusToggle.setAttribute('data-id', userId);
-            statusToggle.checked = isActive;
-        }
+        // Store userId on drawer for use when opening full profile
+        profileDrawer.setAttribute('data-user-id', userId);
 
         profileDrawer.classList.add('open');
     };
@@ -3412,18 +3420,29 @@ document.addEventListener('DOMContentLoaded', () => {
         const emailText = document.getElementById('drawer-email').textContent;
         const roleHtml = document.getElementById('drawer-role').innerHTML;
         const deptText = document.getElementById('drawer-dept').textContent;
-        const statusHtml = document.getElementById('drawer-status').innerHTML;
 
-        let userId = '-';
-        const toggle = document.getElementById('drawer-status-toggle');
-        if (toggle) userId = toggle.getAttribute('data-id') || '-';
+        const userId = profileDrawer ? (profileDrawer.getAttribute('data-user-id') || '-') : '-';
 
         document.getElementById('full-profile-avatar').src = avatarSrc;
         document.getElementById('full-profile-name').textContent = nameText;
         document.getElementById('full-profile-email').textContent = emailText;
         document.getElementById('full-profile-role').innerHTML = roleHtml;
-        document.getElementById('full-profile-status').innerHTML = statusHtml;
         document.getElementById('full-profile-dept').textContent = deptText;
+
+        // Populate status badge + toggle from usersData
+        const statusUser = (typeof usersData !== 'undefined' && usersData) ? usersData.find(u => String(u.id) === String(userId)) : null;
+        const isActive = statusUser ? (statusUser.status === 'Active' || statusUser.status === 'Online') : false;
+        const statusText = statusUser ? statusUser.status : '-';
+        const statusClass = statusUser ? statusUser.statusClass : '';
+        const badge = document.getElementById('full-profile-status-badge');
+        if (badge) badge.outerHTML = `<span id="full-profile-status-badge" class="badge ${statusClass}">${statusText}</span>`;
+
+        const fullToggle = document.getElementById('full-profile-status-toggle');
+        if (fullToggle) {
+            fullToggle.setAttribute('data-id', userId);
+            fullToggle.checked = isActive;
+        }
+        attachFullProfileStatusToggle();
 
 
         // find user in usersData to populate extra details
@@ -3929,7 +3948,26 @@ document.addEventListener('DOMContentLoaded', () => {
             individualRecipientsGroup.style.display = 'block';
             filterRecipientsGroup.style.display = 'none';
             updateSelectedRecipientsUI();
-            sendMessageModal.classList.add('show');
+            if (sendMessageModal) sendMessageModal.classList.add('show');
+        });
+    }
+
+    const fullProfileMessageBtn = document.getElementById('full-profile-message-btn');
+    if (fullProfileMessageBtn) {
+        fullProfileMessageBtn.addEventListener('click', () => {
+            const userId = profileDrawer ? profileDrawer.getAttribute('data-user-id') : null;
+            if (!userId || !usersData) return;
+
+            const user = usersData.find(u => String(u.id) === String(userId));
+            if (!user) return;
+
+            selectedUsersForMessage = [{ id: user.id, name: user.name }];
+            if (messageRecipientType) messageRecipientType.value = 'individual';
+            if (individualRecipientsGroup) individualRecipientsGroup.style.display = 'block';
+            if (filterRecipientsGroup) filterRecipientsGroup.style.display = 'none';
+
+            updateSelectedRecipientsUI();
+            if (sendMessageModal) sendMessageModal.classList.add('show');
         });
     }
 

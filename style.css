@@ -768,8 +768,8 @@ body {
 }
 
 .status-active {
-    background: rgba(16, 185, 129, 0.1);
-    color: #059669;
+    background: rgba(59, 130, 246, 0.1);
+    color: #2563eb;
 }
 
 .status-active::before {
@@ -778,7 +778,7 @@ body {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #10b981;
+    background: #3b82f6;
 }
 
 .status-suspended {
@@ -1689,8 +1689,13 @@ input:checked+.slider:before {
 
 /* Animations */
 @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* Dark Theme Overrides */
@@ -1704,14 +1709,15 @@ input:checked+.slider:before {
 }
 
 .dark-theme body {
-    background-color: var(--primary); /* Keep sidebar area colored */
+    background-color: var(--primary);
+    /* Keep sidebar area colored */
 }
 
 .dark-theme .content {
     background-color: var(--bg-main);
 }
 
-.dark-theme .card, 
+.dark-theme .card,
 .dark-theme .stat-card,
 .dark-theme .admin-profile,
 .dark-theme .modal-content,

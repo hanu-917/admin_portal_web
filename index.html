@@ -373,6 +373,7 @@
                                     <option value="all">All Status</option>
                                     <option value="online">Online Now</option>
                                     <option value="active">Active</option>
+                                    <option value="pending">Pending</option>
                                     <option value="suspended">Suspended</option>
                                 </select>
                             </div>
@@ -1505,6 +1506,20 @@
                                     <p id="full-profile-section"
                                         style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
                                 </div>
+                                <div
+                                    style="grid-column: span 2; display: flex; align-items: center; justify-content: space-between; padding: 10px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border);">
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; display: block;">Account
+                                            Status</label>
+                                        <span id="full-profile-status-badge"
+                                            style="margin-top: 4px; display: inline-block;">-</span>
+                                    </div>
+                                    <label class="toggle-switch" title="Toggle Active/Suspended">
+                                        <input type="checkbox" id="full-profile-status-toggle" data-id="">
+                                        <span class="slider round"></span>
+                                    </label>
+                                </div>
                             </div>
                             <div
                                 style="margin-top: 25px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; gap: 12px;">
@@ -1559,18 +1574,7 @@
                     <label>Department</label>
                     <p id="drawer-dept">-</p>
                 </div>
-                <div class="detail-group" style="display: flex; align-items: center; justify-content: space-between;">
-                    <div>
-                        <label>Status</label>
-                        <p id="drawer-status">-</p>
-                    </div>
-                    <div>
-                        <label class="toggle-switch" title="Toggle Status">
-                            <input type="checkbox" id="drawer-status-toggle">
-                            <span class="slider round"></span>
-                        </label>
-                    </div>
-                </div>
+
             </div>
 
             <div class="drawer-actions">
