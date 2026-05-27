@@ -1073,11 +1073,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Dynamic Disk Storage Updater
-    const updateDiskStorage = (data) => {
-        if (!data) return;
-
-        const USED_STORAGE_GB = data.usedGB;
-        const TOTAL_STORAGE_GB = data.totalGB;
+    const updateDiskStorage = (data = null) => {
+        const USED_STORAGE_GB = data ? data.usedGB : 340;
+        const TOTAL_STORAGE_GB = data ? data.totalGB : 500;
 
         const percentage = Math.round((USED_STORAGE_GB / TOTAL_STORAGE_GB) * 100);
 
@@ -1092,7 +1090,7 @@ document.addEventListener('DOMContentLoaded', () => {
             diskTextEl.textContent = `${USED_STORAGE_GB}GB / ${TOTAL_STORAGE_GB}GB Used`;
 
             const breakdownEl = document.getElementById('storage-breakdown');
-            if (breakdownEl) {
+            if (breakdownEl && data) {
                 breakdownEl.textContent = `Assessments: ${data.assessmentsGB}GB | Materials: ${data.othersGB}GB`;
             }
         }
@@ -1105,6 +1103,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (settingsBar) settingsBar.style.width = `${percentage}%`;
         }
     };
+
+    updateDiskStorage();
 
     // 3. User Data & Pagination Logic
     let filteredUsers = [];
@@ -3402,13 +3402,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (drawerViewProfileBtn) {
         drawerViewProfileBtn.addEventListener('click', () => {
-            const statusToggle = document.getElementById('drawer-status-toggle');
-            const userId = statusToggle ? statusToggle.getAttribute('data-id') : '';
-            if (userId) {
-                window.open(`user-profile.html?id=${userId}`, '_blank');
-            } else {
-                window.open('user-profile.html', '_blank');
-            }
+            openUserProfileModal(true);
         });
     }
 
