@@ -3397,7 +3397,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('profile-inst-id', u ? (u.institutional_id !== '-' ? u.institutional_id : '') : '');
         setVal('profile-phone', u ? u.phone_number : '');
         setVal('profile-recovery-email', u ? u.recovery_email : '');
-        setVal('profile-section', u ? (u.section !== '-' ? u.section : '') : '');
+        // profile-section is now a <select> populated async below
 
         // Year select
         const yearSel = document.getElementById('profile-year');
@@ -3405,21 +3405,95 @@ document.addEventListener('DOMContentLoaded', () => {
             Array.from(yearSel.options).forEach(opt => { opt.selected = opt.value === String(u.year); });
         }
 
-        // Faculty select
+        // ── Cascading Dropdowns: Faculty → Department → Section ─────────────
+        const currentSection = u ? (u.section && u.section !== '-' ? u.section : '') : '';
+
+        // 1. Populate Faculty dropdown from allFaculties (no placeholder — current value is default)
         const facultySel = document.getElementById('profile-faculty');
-        if (facultySel && u && u.faculty && u.faculty !== '-') {
-            let found = Array.from(facultySel.options).find(o => o.text === u.faculty);
-            if (!found) { const newOpt = new Option(u.faculty, u.faculty, true, true); facultySel.add(newOpt); }
-            else { found.selected = true; }
+        if (facultySel) {
+            facultySel.innerHTML = '';
+            allFaculties.forEach(f => {
+                const opt = new Option(f.name, f.name);
+                if (u && u.faculty && u.faculty !== '-' && f.name === u.faculty) opt.selected = true;
+                facultySel.add(opt);
+            });
         }
 
-        // Department select
+        // 2. Populate Department dropdown, filtered by a given faculty name (no placeholder)
+        const populateProfileDepts = (facultyName) => {
+            const ds = document.getElementById('profile-department');
+            if (!ds) return;
+            const filtered = (facultyName && facultyName !== '')
+                ? allDepartments.filter(d => d.faculty_name === facultyName)
+                : allDepartments;
+            ds.innerHTML = '';
+            filtered.forEach(d => {
+                const opt = new Option(d.name, d.id);
+                if (u && u.dept && u.dept !== '-' && d.name === u.dept) opt.selected = true;
+                ds.add(opt);
+            });
+        };
+
+        // 3. Fetch and populate Section dropdown from API for a given department ID (no placeholder)
+        const populateProfileSections = async (deptId) => {
+            const ss = document.getElementById('profile-section');
+            if (!ss) return;
+            if (!deptId) {
+                ss.innerHTML = '';
+                if (currentSection) ss.add(new Option(currentSection, currentSection, true, true));
+                return;
+            }
+            ss.innerHTML = '<option value="" disabled>Loading sections...</option>';
+            ss.disabled = true;
+            try {
+                const res = await authFetch(`${API_BASE_URL}/departments/${deptId}/sections`);
+                const result = await res.json();
+                ss.innerHTML = '';
+                if (result.success && Array.isArray(result.data) && result.data.length > 0) {
+                    result.data.forEach(s => {
+                        const val = typeof s === 'string' ? s : (s.name || s.section_name || String(s));
+                        const opt = new Option(val, val);
+                        if (currentSection && val.toUpperCase() === currentSection.toUpperCase()) opt.selected = true;
+                        ss.add(opt);
+                    });
+                } else if (currentSection) {
+                    // No DB sections — preserve whatever the user already had
+                    ss.add(new Option(currentSection, currentSection, true, true));
+                }
+            } catch (err) {
+                console.error('Error fetching sections for edit modal:', err);
+                ss.innerHTML = '';
+                if (currentSection) ss.add(new Option(currentSection, currentSection, true, true));
+            } finally {
+                ss.disabled = false;
+            }
+        };
+
+        // Initial cascade: populate depts based on user's faculty, then sections based on dept
+        populateProfileDepts(u ? u.faculty : '');
         const deptSel = document.getElementById('profile-department');
-        if (deptSel && u && u.dept && u.dept !== '-') {
-            let found = Array.from(deptSel.options).find(o => o.text === u.dept);
-            if (!found) { const newOpt = new Option(u.dept, u.dept, true, true); deptSel.add(newOpt); }
-            else { found.selected = true; }
+        populateProfileSections(deptSel ? deptSel.value : '');
+
+        // Attach change listeners (clone elements first to clear any stale listeners)
+        const oldFacultySel = document.getElementById('profile-faculty');
+        if (oldFacultySel) {
+            const freshFacultySel = oldFacultySel.cloneNode(true);
+            oldFacultySel.parentNode.replaceChild(freshFacultySel, oldFacultySel);
+            freshFacultySel.addEventListener('change', function () {
+                populateProfileDepts(this.value);
+                const ds = document.getElementById('profile-department');
+                populateProfileSections(ds ? ds.value : '');
+            });
         }
+        const oldDeptSel = document.getElementById('profile-department');
+        if (oldDeptSel) {
+            const freshDeptSel = oldDeptSel.cloneNode(true);
+            oldDeptSel.parentNode.replaceChild(freshDeptSel, oldDeptSel);
+            freshDeptSel.addEventListener('change', function () {
+                populateProfileSections(this.value);
+            });
+        }
+        // ─────────────────────────────────────────────────────────────────────
 
         if (updateProfileForm) {
             const inputs = updateProfileForm.querySelectorAll('input, select');
@@ -3603,11 +3677,65 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (updateProfileForm) {
-        updateProfileForm.addEventListener('submit', (e) => {
+        updateProfileForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            // Just simulate success for now
-            alert('Profile changes saved successfully!');
-            if (userProfileModal) userProfileModal.style.display = 'none';
+
+            const userId = profileDrawer ? profileDrawer.getAttribute('data-user-id') : null;
+            if (!userId) { alert('Error: User ID not found.'); return; }
+
+            const submitBtn = userProfileModal ? userProfileModal.querySelector('button[type="submit"]') : null;
+            const originalText = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:1rem;animation:spin 1s linear infinite">sync</span> Saving...';
+            }
+
+            try {
+                const facultySel = document.getElementById('profile-faculty');
+                const deptSel = document.getElementById('profile-department');
+                const sectionSel = document.getElementById('profile-section');
+
+                const selectedFaculty = facultySel ? (facultySel.value || '') : '';
+                const selectedDeptId = deptSel ? (deptSel.value || '') : '';
+                const selectedSection = sectionSel ? (sectionSel.value || '') : '';
+
+                // Resolve department name from allDepartments using the selected ID
+                const deptObj = allDepartments.find(d => String(d.id) === String(selectedDeptId));
+                const selectedDeptName = deptObj ? deptObj.name : (deptSel ? deptSel.options[deptSel.selectedIndex]?.text : '');
+
+                const payload = {
+                    first_name: document.getElementById('profile-first-name')?.value?.trim() || '',
+                    middle_name: document.getElementById('profile-middle-name')?.value?.trim() || '',
+                    last_name: document.getElementById('profile-last-name')?.value?.trim() || '',
+                    institutional_id: document.getElementById('profile-inst-id')?.value?.trim() || '',
+                    phone_number: document.getElementById('profile-phone')?.value?.trim() || '',
+                    recovery_email: document.getElementById('profile-recovery-email')?.value?.trim() || '',
+                    year: document.getElementById('profile-year')?.value || '',
+                    faculty: selectedFaculty,
+                    department_id: selectedDeptId,
+                    department: selectedDeptName,
+                    section: selectedSection,
+                };
+
+                const response = await authFetch(`${API_BASE_URL}/users/${userId}/profile`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(payload),
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    if (userProfileModal) userProfileModal.style.display = 'none';
+                    fetchUsers(); // Refresh the users table
+                    alert('Profile updated successfully!');
+                } else {
+                    alert('Error: ' + (result.message || 'Failed to update profile.'));
+                }
+            } catch (err) {
+                console.error('Error saving user profile:', err);
+                alert('An error occurred while saving.');
+            } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; }
+            }
         });
     }
 
