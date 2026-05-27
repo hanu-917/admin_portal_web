@@ -1489,6 +1489,20 @@
                                     <p id="full-profile-last-name"
                                         style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
                                 </div>
+                                <div>
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Phone
+                                        Number</label>
+                                    <p id="full-profile-phone-number"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+                                <div style="grid-column: span 2;">
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Recovery
+                                        Email</label>
+                                    <p id="full-profile-recovery-email"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
 
 
                                 <div>
@@ -1569,23 +1583,21 @@
                 <span id="drawer-role" class="badge">-</span>
             </div>
 
-            <div class="drawer-details">
-                <div class="detail-group">
-                    <label>Department</label>
-                    <p id="drawer-dept">-</p>
-                </div>
-
-            </div>
-
-            <div class="drawer-actions">
-                <button id="drawer-edit-user-btn" class="btn btn-primary" style="width: 100%;">
-                    <span class="material-symbols-outlined">edit</span> Edit User
-                </button>
-                <button id="drawer-view-profile-btn" class="btn btn-secondary" style="width: 100%;">
-                    <span class="material-symbols-outlined">visibility</span> View Full Profile
-                </button>
+            <div class="detail-group">
+                <label>Department</label>
+                <p id="drawer-dept">-</p>
             </div>
         </div>
+
+        <div class="drawer-actions">
+            <button id="drawer-edit-user-btn" class="btn btn-primary" style="width: 100%;">
+                <span class="material-symbols-outlined">edit</span> Edit User
+            </button>
+            <button id="drawer-view-profile-btn" class="btn btn-secondary" style="width: 100%;">
+                <span class="material-symbols-outlined">visibility</span> View Full Profile
+            </button>
+        </div>
+    </div>
     </div>
 
     <!-- Create User Modal -->
@@ -1630,6 +1642,16 @@
                         <div class="form-group">
                             <label for="password">Password</label>
                             <input type="password" id="password" placeholder="Default: 123456">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="recovery-email">Recovery Email</label>
+                            <input type="email" id="recovery-email" placeholder="personal.email@example.com">
+                        </div>
+                        <div class="form-group">
+                            <label for="phone-number">Phone Number</label>
+                            <input type="tel" id="phone-number" placeholder="+251912345678">
                         </div>
                     </div>
                     <div class="form-row">
@@ -1689,20 +1711,65 @@
                     </div>
                 </div>
                 <form id="update-user-form">
-                    <div class="form-group">
-                        <label for="profile-name">Full Name</label>
-                        <input type="text" id="profile-name" value="" required>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="profile-first-name">First Name</label>
+                            <input type="text" id="profile-first-name" value="" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-middle-name">Middle Name</label>
+                            <input type="text" id="profile-middle-name" value="">
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-last-name">Last Name</label>
+                            <input type="text" id="profile-last-name" value="" required>
+                        </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="profile-department">Department</label>
-                            <select id="profile-department" required>
-                                <option value="">Select Department...</option>
-                            </select>
+                            <label for="profile-inst-id">Institutional ID</label>
+                            <input type="text" id="profile-inst-id" value="">
                         </div>
                         <div class="form-group">
                             <label for="profile-phone">Phone Number</label>
-                            <input type="text" id="profile-phone" value="">
+                            <input type="tel" id="profile-phone" value="">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label for="profile-recovery-email">Recovery Email</label>
+                            <input type="email" id="profile-recovery-email" value="">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="profile-faculty">Faculty</label>
+                            <select id="profile-faculty">
+                                <option value="">Select Faculty...</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-department">Department</label>
+                            <select id="profile-department">
+                                <option value="">Select Department...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="profile-year">Year</label>
+                            <select id="profile-year">
+                                <option value="">-</option>
+                                <option value="1">1st Year</option>
+                                <option value="2">2nd Year</option>
+                                <option value="3">3rd Year</option>
+                                <option value="4">4th Year</option>
+                                <option value="5">5th Year</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-section">Section</label>
+                            <input type="text" id="profile-section" value="" placeholder="e.g. A">
                         </div>
                     </div>
                     <div class="form-actions">

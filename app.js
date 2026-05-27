@@ -1272,6 +1272,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         year: u.year || '-',
                         section: u.section || '-',
                         institutional_id: u.institutional_id || '',
+                        phone_number: u.phone_number || '',
+                        recovery_email: u.recovery_email || '',
                         isOnline,
                         accountStatus,
                         status,
@@ -2216,6 +2218,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const instId = document.getElementById('institutional-id') ? document.getElementById('institutional-id').value : null;
             const passwordInput = document.getElementById('password').value.trim();
             const password = passwordInput !== '' ? passwordInput : '123456';
+            const recoveryEmail = document.getElementById('recovery-email') ? document.getElementById('recovery-email').value : null;
+            const phoneNumber = document.getElementById('phone-number') ? document.getElementById('phone-number').value : null;
 
             const payload = {
                 title: title,
@@ -2223,6 +2227,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 middle_name: middleName,
                 last_name: lastName,
                 email: email,
+                recovery_email: recoveryEmail,
+                phone_number: phoneNumber,
                 role: role,
                 department_id: deptId,
                 institutional_id: instId,
@@ -3311,6 +3317,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // Store userId on drawer for use when opening full profile
         profileDrawer.setAttribute('data-user-id', userId);
 
+        const fullUser = (typeof usersData !== 'undefined' && usersData) ? usersData.find(u => String(u.id) === String(userId)) : null;
+
+        const drawerPhoneEl = document.getElementById('drawer-phone');
+        if (drawerPhoneEl) drawerPhoneEl.textContent = fullUser && fullUser.phone_number ? fullUser.phone_number : '-';
+
+        const drawerRecoveryEl = document.getElementById('drawer-recovery-email');
+        if (drawerRecoveryEl) drawerRecoveryEl.textContent = fullUser && fullUser.recovery_email ? fullUser.recovery_email : '-';
+
         profileDrawer.classList.add('open');
     };
 
@@ -3352,12 +3366,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function openUserProfileModal(readOnly) {
         if (!userProfileModal) return;
 
-        // Grab data currently shown in the drawer
+        // Grab header data from drawer
         const avatarSrc = document.getElementById('drawer-avatar').src;
         const nameText = document.getElementById('drawer-name').textContent;
         const emailText = document.getElementById('drawer-email').textContent;
         const roleHtml = document.getElementById('drawer-role').innerHTML;
-        const deptText = document.getElementById('drawer-dept').textContent;
 
         // Populate modal profile header
         const profileAvatar = document.getElementById('profile-avatar');
@@ -3370,23 +3383,42 @@ document.addEventListener('DOMContentLoaded', () => {
         if (profileEmail) profileEmail.textContent = emailText;
         if (profileRole) profileRole.innerHTML = roleHtml;
 
-        // Populate form
-        const nameInput = document.getElementById('profile-name');
-        if (nameInput) nameInput.value = nameText;
+        // Get full user object from usersData
+        const userId = profileDrawer ? profileDrawer.getAttribute('data-user-id') : null;
+        const u = (typeof usersData !== 'undefined' && usersData) ? usersData.find(x => String(x.id) === String(userId)) : null;
 
-        const deptSelect = document.getElementById('profile-department');
-        if (deptSelect) {
-            let optionFound = false;
-            Array.from(deptSelect.options).forEach(opt => {
-                if (opt.text === deptText) {
-                    opt.selected = true;
-                    optionFound = true;
-                }
-            });
-            if (!optionFound && deptText && deptText !== '-') {
-                const newOpt = new Option(deptText, deptText, true, true);
-                deptSelect.add(newOpt);
-            }
+        // Helper to safely set input value
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+
+        // Populate all form fields
+        setVal('profile-first-name', u ? u.first_name : '');
+        setVal('profile-middle-name', u ? (u.middle_name !== '-' ? u.middle_name : '') : '');
+        setVal('profile-last-name', u ? u.last_name : '');
+        setVal('profile-inst-id', u ? (u.institutional_id !== '-' ? u.institutional_id : '') : '');
+        setVal('profile-phone', u ? u.phone_number : '');
+        setVal('profile-recovery-email', u ? u.recovery_email : '');
+        setVal('profile-section', u ? (u.section !== '-' ? u.section : '') : '');
+
+        // Year select
+        const yearSel = document.getElementById('profile-year');
+        if (yearSel && u && u.year && u.year !== '-') {
+            Array.from(yearSel.options).forEach(opt => { opt.selected = opt.value === String(u.year); });
+        }
+
+        // Faculty select
+        const facultySel = document.getElementById('profile-faculty');
+        if (facultySel && u && u.faculty && u.faculty !== '-') {
+            let found = Array.from(facultySel.options).find(o => o.text === u.faculty);
+            if (!found) { const newOpt = new Option(u.faculty, u.faculty, true, true); facultySel.add(newOpt); }
+            else { found.selected = true; }
+        }
+
+        // Department select
+        const deptSel = document.getElementById('profile-department');
+        if (deptSel && u && u.dept && u.dept !== '-') {
+            let found = Array.from(deptSel.options).find(o => o.text === u.dept);
+            if (!found) { const newOpt = new Option(u.dept, u.dept, true, true); deptSel.add(newOpt); }
+            else { found.selected = true; }
         }
 
         if (updateProfileForm) {
@@ -3461,6 +3493,8 @@ document.addEventListener('DOMContentLoaded', () => {
         safeText('full-profile-first-name', fullUser ? fullUser.first_name : '-');
         safeText('full-profile-middle-name', fullUser ? fullUser.middle_name : '-');
         safeText('full-profile-last-name', fullUser ? fullUser.last_name : '-');
+        safeText('full-profile-phone-number', fullUser ? fullUser.phone_number : '-');
+        safeText('full-profile-recovery-email', fullUser ? fullUser.recovery_email : '-');
 
 
         const joinedElement = document.getElementById('full-profile-joined');
