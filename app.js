@@ -1073,9 +1073,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Dynamic Disk Storage Updater
-    const updateDiskStorage = (data = null) => {
-        const USED_STORAGE_GB = data ? data.usedGB : 340;
-        const TOTAL_STORAGE_GB = data ? data.totalGB : 500;
+    const updateDiskStorage = (data) => {
+        if (!data) return;
+
+        const USED_STORAGE_GB = data.usedGB;
+        const TOTAL_STORAGE_GB = data.totalGB;
 
         const percentage = Math.round((USED_STORAGE_GB / TOTAL_STORAGE_GB) * 100);
 
@@ -1090,7 +1092,7 @@ document.addEventListener('DOMContentLoaded', () => {
             diskTextEl.textContent = `${USED_STORAGE_GB}GB / ${TOTAL_STORAGE_GB}GB Used`;
 
             const breakdownEl = document.getElementById('storage-breakdown');
-            if (breakdownEl && data) {
+            if (breakdownEl) {
                 breakdownEl.textContent = `Assessments: ${data.assessmentsGB}GB | Materials: ${data.othersGB}GB`;
             }
         }
@@ -1103,8 +1105,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (settingsBar) settingsBar.style.width = `${percentage}%`;
         }
     };
-
-    updateDiskStorage();
 
     // 3. User Data & Pagination Logic
     let filteredUsers = [];
@@ -1438,7 +1438,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const deptFacultyList = document.getElementById('dept-faculty');
                 const editDeptFacultyList = document.getElementById('edit-dept-faculty');
-                
+
                 if (deptFacultyList) {
                     deptFacultyList.innerHTML = '<option value="">Select Faculty...</option>';
                     allFaculties.forEach(f => {
@@ -1670,7 +1670,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const facultyInstSelect = document.getElementById('faculty-institution-input');
                 const editFacultyInstSelect = document.getElementById('edit-faculty-institution-input');
-                
+
                 if (facultyInstSelect) {
                     facultyInstSelect.innerHTML = '<option value="" disabled selected hidden>Select Institution...</option>';
                     allInstitutions.forEach(inst => {
@@ -1680,7 +1680,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         facultyInstSelect.appendChild(opt);
                     });
                 }
-                
+
                 if (editFacultyInstSelect) {
                     editFacultyInstSelect.innerHTML = '<option value="" disabled selected hidden>Select Institution...</option>';
                     allInstitutions.forEach(inst => {
@@ -1942,10 +1942,10 @@ document.addEventListener('DOMContentLoaded', () => {
         roleSelect.addEventListener('change', (e) => {
             const role = e.target.value;
             const needsDept = role === 'student' || role === 'instructor';
-            
+
             facultyGroup.style.display = needsDept ? 'block' : 'none';
             deptGroup.style.display = needsDept ? 'block' : 'none';
-            
+
             facultyInput.required = needsDept;
             deptInput.required = needsDept;
 
@@ -1965,7 +1965,7 @@ document.addEventListener('DOMContentLoaded', () => {
         facultyInput.addEventListener('change', () => {
             const facultyId = facultyInput.value;
             deptInput.innerHTML = '<option value="" disabled selected hidden>Select Department...</option>';
-            
+
             if (allDepartments && allDepartments.length > 0) {
                 const filteredDepts = allDepartments.filter(d => d.faculty_id === facultyId);
                 filteredDepts.forEach(d => {
@@ -3059,7 +3059,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateStatusPieChart(users) {
         if (!statusPieChartInstance) return;
-        
+
         let onlineCount = 0;
         let activeCount = 0;
         let suspendedCount = 0;
@@ -3112,7 +3112,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateEngagementChartData(logs) {
         if (!engagementChartInstance) return;
-        
+
         console.log('Updating engagement chart with real data...', logs.length);
 
         let loginLogs = logs.filter(l => l.action && l.action.toLowerCase().match(/log|sign|auth|session/));
@@ -3120,32 +3120,32 @@ document.addEventListener('DOMContentLoaded', () => {
             // If no specific login logs, use all logs as engagement data to avoid an empty chart
             loginLogs = logs;
         }
-        
+
         const now = new Date();
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        
+
         const dayLabels = [];
         const dayCounts = Array(7).fill(0);
-        for(let i=6; i>=0; i--) {
+        for (let i = 6; i >= 0; i--) {
             const d = new Date(today);
             d.setDate(today.getDate() - i);
-            dayLabels.push(d.toLocaleDateString('en-US', {weekday: 'short'}));
+            dayLabels.push(d.toLocaleDateString('en-US', { weekday: 'short' }));
         }
 
         const weekCounts = Array(7).fill(0);
         const monthLabels = [];
         const monthCounts = Array(7).fill(0);
-        
-        for(let i=6; i>=0; i--) {
+
+        for (let i = 6; i >= 0; i--) {
             const d = new Date(today);
             d.setMonth(today.getMonth() - i);
-            monthLabels.push(d.toLocaleDateString('en-US', {month: 'short'}));
+            monthLabels.push(d.toLocaleDateString('en-US', { month: 'short' }));
         }
 
         loginLogs.forEach(log => {
             const logDate = new Date(log.created_at);
             const logDay = new Date(logDate.getFullYear(), logDate.getMonth(), logDate.getDate());
-            
+
             const dayDiff = Math.floor((today - logDay) / (1000 * 60 * 60 * 24));
             if (dayDiff >= 0 && dayDiff < 7) {
                 dayCounts[6 - dayDiff]++;
@@ -3164,16 +3164,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         chartDataMap.day.labels = dayLabels;
         chartDataMap.day.data = dayCounts;
-        
+
         chartDataMap.week.labels = ['6w ago', '5w ago', '4w ago', '3w ago', '2w ago', 'Last week', 'This week'];
         chartDataMap.week.data = weekCounts;
-        
+
         chartDataMap.month.labels = monthLabels;
         chartDataMap.month.data = monthCounts;
 
         const activeToggle = document.querySelector('.chart-toggles .toggle-btn.active');
         const range = activeToggle ? activeToggle.getAttribute('data-range') : 'day';
-        
+
         if (chartDataMap[range]) {
             engagementChartInstance.data.labels = chartDataMap[range].labels;
             engagementChartInstance.data.datasets[0].data = chartDataMap[range].data;
@@ -3326,6 +3326,106 @@ document.addEventListener('DOMContentLoaded', () => {
         globalEditBtn.addEventListener('click', () => {
             const checkedCheckbox = document.querySelector('.row-checkbox:checked');
             if (checkedCheckbox) openDrawerWithRowData(checkedCheckbox.closest('tr'));
+        });
+    }
+
+    // Edit User & View Full Profile from Drawer
+    const drawerEditUserBtn = document.getElementById('drawer-edit-user-btn');
+    const drawerViewProfileBtn = document.getElementById('drawer-view-profile-btn');
+    const userProfileModal = document.getElementById('user-profile-modal');
+    const closeProfileModalBtns = document.querySelectorAll('.close-profile-modal, .close-profile-btn');
+    const updateProfileForm = document.getElementById('update-user-form');
+
+    function openUserProfileModal(readOnly) {
+        if (!userProfileModal) return;
+
+        // Grab data currently shown in the drawer
+        const avatarSrc = document.getElementById('drawer-avatar').src;
+        const nameText = document.getElementById('drawer-name').textContent;
+        const emailText = document.getElementById('drawer-email').textContent;
+        const roleHtml = document.getElementById('drawer-role').innerHTML;
+        const deptText = document.getElementById('drawer-dept').textContent;
+
+        // Populate modal profile header
+        const profileAvatar = document.getElementById('profile-avatar');
+        const profileName = document.getElementById('profile-display-name');
+        const profileEmail = document.getElementById('profile-display-email');
+        const profileRole = document.getElementById('profile-display-role');
+
+        if (profileAvatar) profileAvatar.src = avatarSrc;
+        if (profileName) profileName.textContent = nameText;
+        if (profileEmail) profileEmail.textContent = emailText;
+        if (profileRole) profileRole.innerHTML = roleHtml;
+
+        // Populate form
+        const nameInput = document.getElementById('profile-name');
+        if (nameInput) nameInput.value = nameText;
+
+        const deptSelect = document.getElementById('profile-department');
+        if (deptSelect) {
+            let optionFound = false;
+            Array.from(deptSelect.options).forEach(opt => {
+                if (opt.text === deptText) {
+                    opt.selected = true;
+                    optionFound = true;
+                }
+            });
+            if (!optionFound && deptText && deptText !== '-') {
+                const newOpt = new Option(deptText, deptText, true, true);
+                deptSelect.add(newOpt);
+            }
+        }
+
+        if (updateProfileForm) {
+            const inputs = updateProfileForm.querySelectorAll('input, select');
+            const saveChangesBtn = userProfileModal.querySelector('button[type="submit"]');
+
+            if (readOnly) {
+                inputs.forEach(input => input.disabled = true);
+                if (saveChangesBtn) saveChangesBtn.style.display = 'none';
+            } else {
+                inputs.forEach(input => input.disabled = false);
+                if (saveChangesBtn) saveChangesBtn.style.display = 'inline-block';
+            }
+        }
+
+        // Close the drawer before opening modal
+        if (profileDrawer) profileDrawer.classList.remove('open');
+        userProfileModal.style.display = 'flex';
+    }
+
+    if (drawerEditUserBtn) {
+        drawerEditUserBtn.addEventListener('click', () => {
+            openUserProfileModal(false);
+        });
+    }
+
+    if (drawerViewProfileBtn) {
+        drawerViewProfileBtn.addEventListener('click', () => {
+            const statusToggle = document.getElementById('drawer-status-toggle');
+            const userId = statusToggle ? statusToggle.getAttribute('data-id') : '';
+            if (userId) {
+                window.open(`user-profile.html?id=${userId}`, '_blank');
+            } else {
+                window.open('user-profile.html', '_blank');
+            }
+        });
+    }
+
+    if (closeProfileModalBtns) {
+        closeProfileModalBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (userProfileModal) userProfileModal.style.display = 'none';
+            });
+        });
+    }
+
+    if (updateProfileForm) {
+        updateProfileForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            // Just simulate success for now
+            alert('Profile changes saved successfully!');
+            if (userProfileModal) userProfileModal.style.display = 'none';
         });
     }
 
@@ -3786,7 +3886,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const matches = usersData.filter(u => 
+            const matches = usersData.filter(u =>
                 (u.name.toLowerCase().includes(query) || u.email.toLowerCase().includes(query)) &&
                 !selectedUsersForMessage.some(s => s.id === u.id)
             ).slice(0, 5);
@@ -3805,7 +3905,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    window.addRecipientToMessage = function(id, name) {
+    window.addRecipientToMessage = function (id, name) {
         if (!selectedUsersForMessage.some(u => u.id === id)) {
             selectedUsersForMessage.push({ id, name });
             updateSelectedRecipientsUI();
@@ -4416,7 +4516,7 @@ document.addEventListener('DOMContentLoaded', () => {
         systemStatusCard.addEventListener('click', (e) => {
             // Prevent double triggering if button is clicked
             if (e.target.closest('#btn-open-diagnostics')) return;
-            
+
             if (healthModal) {
                 healthModal.classList.add('show');
                 runHealthChecks();
@@ -4493,7 +4593,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const badge = item.querySelector('.status-badge');
                 const latencyTag = item.querySelector('.latency-tag');
-                
+
                 if (latencyTag) {
                     latencyTag.textContent = `${latency} ms`;
                     latencyTag.style.display = 'inline-block';
