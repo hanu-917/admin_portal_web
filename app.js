@@ -1247,6 +1247,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     const isOnline = u.is_online || realActiveUserIds.has(u.id);
                     return {
                         id: u.id,
+                        title: u.title || '-',
+                        first_name: u.first_name || '-',
+                        middle_name: u.middle_name || '-',
+                        last_name: u.last_name || '-',
+                        department_id: u.department_id || '-',
                         name: `${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim() || 'Unknown',
                         email: u.email,
                         role: u.role ? (u.role.charAt(0).toUpperCase() + u.role.slice(1)) : 'Student',
@@ -3400,9 +3405,109 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function openFullUserProfilePage() {
+        // Grab data from drawer
+        const avatarSrc = document.getElementById('drawer-avatar').src;
+        const nameText = document.getElementById('drawer-name').textContent;
+        const emailText = document.getElementById('drawer-email').textContent;
+        const roleHtml = document.getElementById('drawer-role').innerHTML;
+        const deptText = document.getElementById('drawer-dept').textContent;
+        const statusHtml = document.getElementById('drawer-status').innerHTML;
+
+        let userId = '-';
+        const toggle = document.getElementById('drawer-status-toggle');
+        if (toggle) userId = toggle.getAttribute('data-id') || '-';
+
+        document.getElementById('full-profile-avatar').src = avatarSrc;
+        document.getElementById('full-profile-name').textContent = nameText;
+        document.getElementById('full-profile-email').textContent = emailText;
+        document.getElementById('full-profile-role').innerHTML = roleHtml;
+        document.getElementById('full-profile-status').innerHTML = statusHtml;
+        document.getElementById('full-profile-dept').textContent = deptText;
+
+
+        // find user in usersData to populate extra details
+        const fullUser = (typeof usersData !== 'undefined' && usersData) ? usersData.find(u => String(u.id) === String(userId)) : null;
+
+        const safeText = (elementId, value) => {
+            const el = document.getElementById(elementId);
+            if (el) el.textContent = value || '-';
+        };
+
+        safeText('full-profile-faculty', fullUser ? fullUser.faculty : '-');
+        safeText('full-profile-inst-id', fullUser ? fullUser.institutional_id : '-');
+
+        safeText('full-profile-section', fullUser ? fullUser.section : '-');
+
+        safeText('full-profile-first-name', fullUser ? fullUser.first_name : '-');
+        safeText('full-profile-middle-name', fullUser ? fullUser.middle_name : '-');
+        safeText('full-profile-last-name', fullUser ? fullUser.last_name : '-');
+
+
+        const joinedElement = document.getElementById('full-profile-joined');
+        if (joinedElement) {
+            joinedElement.textContent = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        // Switch section
+        const viewSections = document.querySelectorAll('.view-section');
+        viewSections.forEach(v => v.classList.remove('active'));
+        document.getElementById('full-user-profile-page').classList.add('active');
+
+        const headerTitle = document.getElementById('section-title');
+        if (headerTitle) headerTitle.textContent = "Full Profile";
+
+        // Remove active class from nav items
+        const navItems = document.querySelectorAll('.nav-item');
+        navItems.forEach(n => n.classList.remove('active'));
+
+        // Load activities (filter allLogsData)
+        const activitiesContainer = document.getElementById('full-profile-activities');
+        if (typeof allLogsData !== 'undefined' && allLogsData.length > 0) {
+            const userLogs = allLogsData.filter(log => String(log.user_id) === String(userId) || log.email === emailText);
+            if (userLogs.length > 0) {
+                activitiesContainer.innerHTML = userLogs.slice(0, 15).map(log => `
+                    <div style="display: flex; gap: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border);">
+                        <div style="background: rgba(48, 86, 211, 0.1); width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--primary); flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="font-size: 20px;">${typeof getIconForAction === 'function' ? getIconForAction(log.action) : 'history'}</span>
+                        </div>
+                        <div>
+                            <p style="margin: 0; font-size: 0.9rem; font-weight: 500; color: var(--text-dark);">${log.action} on ${log.entity_type || 'system'}</p>
+                            <span style="font-size: 0.8rem; color: var(--text-muted);">${new Date(log.created_at).toLocaleString()} | IP: ${log.ip_address || 'N/A'}</span>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                activitiesContainer.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">No recent activities found for this user.</div>';
+            }
+        } else {
+            activitiesContainer.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">No recent activities found or logs not loaded.</div>';
+        }
+
+        if (profileDrawer) profileDrawer.classList.remove('open');
+    }
+
     if (drawerViewProfileBtn) {
         drawerViewProfileBtn.addEventListener('click', () => {
-            openUserProfileModal(true);
+            openFullUserProfilePage();
+        });
+    }
+
+    // Add back button listener
+    const backFromProfileBtn = document.getElementById('back-from-profile-btn');
+    if (backFromProfileBtn) {
+        backFromProfileBtn.addEventListener('click', () => {
+            const viewSections = document.querySelectorAll('.view-section');
+            viewSections.forEach(v => v.classList.remove('active'));
+            document.getElementById('users').classList.add('active');
+
+            const headerTitle = document.getElementById('section-title');
+            if (headerTitle) headerTitle.textContent = "Users Directory";
+
+            const navItems = document.querySelectorAll('.nav-item');
+            navItems.forEach(n => n.classList.remove('active'));
+            const userNav = document.querySelector('.nav-item[data-target="users"]');
+            if (userNav) userNav.classList.add('active');
         });
     }
 

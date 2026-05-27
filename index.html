@@ -1430,6 +1430,104 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- Full User Profile Section -->
+                <section id="full-user-profile-page" class="view-section">
+                    <div class="section-header" style="display: flex; gap: 12px; align-items: center;">
+                        <button class="btn btn-secondary" id="back-from-profile-btn" style="padding: 8px;">
+                            <span class="material-symbols-outlined">arrow_back</span> Back
+                        </button>
+                        <h2>User Profile Detail</h2>
+                    </div>
+                    <div class="dashboard-grid two-cols">
+                        <!-- Left Column: User Info -->
+                        <div class="card dashboard-card">
+                            <div
+                                style="text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--border); margin-bottom: 20px;">
+                                <img id="full-profile-avatar" src="" alt="User Avatar"
+                                    style="width: 120px; height: 120px; border-radius: 50%; object-fit: cover; margin-bottom: 15px; border: 4px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+                                <h3 id="full-profile-name"
+                                    style="font-size: 1.5rem; margin-bottom: 5px; color: var(--text-dark);">-</h3>
+                                <p id="full-profile-email" class="text-muted" style="margin-bottom: 10px;">-</p>
+                                <span id="full-profile-role" class="badge">-</span>
+                                <span id="full-profile-status" class="badge" style="margin-left: 8px;">-</span>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                                <div style="grid-column: span 2;">
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Faculty</label>
+                                    <p id="full-profile-faculty"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+                                <div style="grid-column: span 2;">
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Department
+                                        Name</label>
+                                    <p id="full-profile-dept"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+
+                                <div>
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">First
+                                        Name</label>
+                                    <p id="full-profile-first-name"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+                                <div>
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Middle
+                                        Name</label>
+                                    <p id="full-profile-middle-name"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+                                <div>
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Last
+                                        Name</label>
+                                    <p id="full-profile-last-name"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+
+
+                                <div>
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Institutional
+                                        ID</label>
+                                    <p id="full-profile-inst-id"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+
+
+                                <div>
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Section</label>
+                                    <p id="full-profile-section"
+                                        style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
+                                </div>
+                            </div>
+                            <div
+                                style="margin-top: 25px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; gap: 12px;">
+                                <button class="btn btn-primary" id="full-profile-message-btn" style="flex: 1;">
+                                    <span class="material-symbols-outlined">mail</span> Message User
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Right Column: Recent Activity & Data -->
+                        <div class="card dashboard-card">
+                            <div class="card-header border-bottom">
+                                <h3>Recent System Activities</h3>
+                            </div>
+                            <div id="full-profile-activities"
+                                style="margin-top: 15px; display: flex; flex-direction: column; gap: 15px; max-height: 400px; overflow-y: auto;">
+                                <div style="text-align: center; color: var(--text-muted); padding: 20px;">Loading
+                                    activities...</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
             </div>
         </main>
     </div>
