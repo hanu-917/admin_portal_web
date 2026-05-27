@@ -1,3 +1,33 @@
+// Global helper: toggle password field visibility (used by settings password inputs)
+function togglePassVis(inputId, iconEl) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    if (input.type === 'password') {
+        input.type = 'text';
+        iconEl.textContent = 'visibility';
+    } else {
+        input.type = 'password';
+        iconEl.textContent = 'visibility_off';
+    }
+}
+
+// Global helper: toggle collapsible password panel open/close
+function togglePwdPanel(key) {
+    const panel = document.getElementById('pwd-panel-' + key);
+    const chevron = document.getElementById('pwd-chevron-' + key);
+    if (!panel) return;
+    const isOpen = panel.style.display !== 'none';
+    panel.style.display = isOpen ? 'none' : 'block';
+    if (chevron) chevron.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(90deg)';
+    // Clear fields when closing
+    if (isOpen) {
+        panel.querySelectorAll('input[type="password"], input[type="text"]').forEach(function (el) { el.value = ''; el.type = 'password'; });
+        panel.querySelectorAll('.material-symbols-outlined[onclick*="togglePassVis"]').forEach(function (el) { el.textContent = 'visibility_off'; });
+        const matchMsgs = panel.querySelectorAll('[id$="-pass-match-msg"]');
+        matchMsgs.forEach(function (el) { el.style.display = 'none'; });
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     // 0. Authentication Logic
     const API_BASE_URL = 'http://localhost:5000/api';
@@ -2264,7 +2294,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (selectedIds.length === 0) return;
 
             const password = prompt("Enter Permission Password to delete users:");
-            const requiredPass = systemConfig.delete_user_password || "123456";
+            const requiredPass = systemConfig.delete_user_password || '123321';
 
             if (password !== requiredPass) {
                 alert("Incorrect permission password. Deletion canceled.");
@@ -4635,16 +4665,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const maintToggle = document.getElementById('settings-maintenance-mode');
                 const regToggle = document.getElementById('settings-allow-registration');
 
-                const deletePassInput = document.getElementById('settings-delete-user-pass');
-                const backupLockInput = document.getElementById('settings-backup-lock-pass');
-
                 if (yearSel) yearSel.value = systemConfig.current_academic_year || '2025/26';
                 if (semSel) semSel.value = systemConfig.current_semester || '1';
                 if (maintToggle) maintToggle.checked = systemConfig.maintenance_mode === 'true';
                 if (regToggle) regToggle.checked = systemConfig.allow_registration === 'true';
 
-                if (deletePassInput) deletePassInput.value = systemConfig.delete_user_password || '';
-                if (backupLockInput) backupLockInput.value = systemConfig.backup_lock_password || '';
+                // Ensure defaults of '123321' are seeded into systemConfig if not yet set
+                if (!systemConfig.delete_user_password) systemConfig.delete_user_password = '123321';
+                if (!systemConfig.backup_lock_password) systemConfig.backup_lock_password = '123321';
             }
         } catch (error) {
             console.error('Error fetching settings:', error);
@@ -4673,12 +4701,34 @@ document.addEventListener('DOMContentLoaded', () => {
     // Change Admin Password
     const changeAdminPassBtn = document.getElementById('btn-change-admin-pass');
     if (changeAdminPassBtn) {
+        // Live confirm-match feedback
+        const adminNewPass = document.getElementById('settings-admin-new-pass');
+        const adminConfirmPass = document.getElementById('settings-admin-confirm-pass');
+        const adminMatchMsg = document.getElementById('settings-admin-pass-match-msg');
+
+        function checkAdminPassMatch() {
+            if (!adminConfirmPass.value) { adminMatchMsg.style.display = 'none'; return; }
+            const match = adminNewPass.value === adminConfirmPass.value;
+            adminMatchMsg.style.display = 'block';
+            adminMatchMsg.textContent = match ? '✓ Passwords match' : '✗ Passwords do not match';
+            adminMatchMsg.style.color = match ? '#10b981' : '#ef4444';
+        }
+        if (adminNewPass) adminNewPass.addEventListener('input', checkAdminPassMatch);
+        if (adminConfirmPass) adminConfirmPass.addEventListener('input', checkAdminPassMatch);
+
         changeAdminPassBtn.addEventListener('click', async () => {
             const currentPassword = document.getElementById('settings-admin-old-pass').value;
             const newPassword = document.getElementById('settings-admin-new-pass').value;
+            const confirmPassword = document.getElementById('settings-admin-confirm-pass').value;
 
-            if (!currentPassword || !newPassword) {
-                alert('Please enter both current and new passwords');
+            if (!currentPassword || !newPassword || !confirmPassword) {
+                alert('Please fill in all three password fields.');
+                return;
+            }
+
+            if (newPassword !== confirmPassword) {
+                alert('New password and confirmation do not match. Please re-enter.');
+                document.getElementById('settings-admin-confirm-pass').focus();
                 return;
             }
 
@@ -4697,6 +4747,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     alert('Admin password changed successfully');
                     document.getElementById('settings-admin-old-pass').value = '';
                     document.getElementById('settings-admin-new-pass').value = '';
+                    document.getElementById('settings-admin-confirm-pass').value = '';
+                    if (adminMatchMsg) adminMatchMsg.style.display = 'none';
                 } else {
                     alert('Error: ' + result.message);
                 }
@@ -4704,32 +4756,79 @@ document.addEventListener('DOMContentLoaded', () => {
                 alert('Connection error');
             } finally {
                 changeAdminPassBtn.disabled = false;
-                changeAdminPassBtn.textContent = 'Update Login Password';
+                changeAdminPassBtn.textContent = 'Update Password';
             }
         });
     }
 
-    // Save Action Passwords
-    const saveActionPassBtn = document.getElementById('btn-save-action-passwords');
-    if (saveActionPassBtn) {
-        saveActionPassBtn.addEventListener('click', async () => {
-            const updates = {
-                delete_user_password: document.getElementById('settings-delete-user-pass').value,
-                backup_lock_password: document.getElementById('settings-backup-lock-pass').value
-            };
+    // --- Helper: build live match-feedback watcher ---
+    function setupPassMatchWatcher(newId, confirmId, msgId) {
+        const newEl = document.getElementById(newId);
+        const confEl = document.getElementById(confirmId);
+        const msgEl = document.getElementById(msgId);
+        if (!newEl || !confEl || !msgEl) return;
+        function check() {
+            if (!confEl.value) { msgEl.style.display = 'none'; return; }
+            const match = newEl.value === confEl.value;
+            msgEl.style.display = 'block';
+            msgEl.textContent = match ? '✓ Passwords match' : '✗ Passwords do not match';
+            msgEl.style.color = match ? '#10b981' : '#ef4444';
+        }
+        newEl.addEventListener('input', check);
+        confEl.addEventListener('input', check);
+    }
+    setupPassMatchWatcher('settings-delete-user-pass', 'settings-delete-user-confirm-pass', 'settings-delete-pass-match-msg');
+    setupPassMatchWatcher('settings-backup-lock-pass', 'settings-backup-lock-confirm-pass', 'settings-backup-pass-match-msg');
 
-            saveActionPassBtn.disabled = true;
-            saveActionPassBtn.textContent = 'Saving...';
+    // --- Save Delete Users Password (separate button) ---
+    const saveDeletePassBtn = document.getElementById('btn-save-delete-password');
+    if (saveDeletePassBtn) {
+        saveDeletePassBtn.addEventListener('click', async () => {
+            const oldVal = document.getElementById('settings-delete-user-old-pass').value;
+            const newVal = document.getElementById('settings-delete-user-pass').value;
+            const confVal = document.getElementById('settings-delete-user-confirm-pass').value;
 
-            const success = await updateSystemSettings(updates);
+            if (!oldVal || !newVal || !confVal) { alert('Please fill in all three fields.'); return; }
+            if (newVal !== confVal) { alert('New password and confirmation do not match.'); document.getElementById('settings-delete-user-confirm-pass').focus(); return; }
+            if (oldVal !== (systemConfig.delete_user_password || '123321')) { alert('Current Delete Password is incorrect.'); document.getElementById('settings-delete-user-old-pass').focus(); return; }
+
+            saveDeletePassBtn.disabled = true;
+            saveDeletePassBtn.textContent = 'Saving...';
+            const success = await updateSystemSettings({ delete_user_password: newVal });
             if (success) {
-                alert('Special action passwords updated successfully');
+                alert('Delete Users password updated successfully.');
+                togglePwdPanel('delete'); // close panel (clears fields)
             } else {
-                alert('Failed to update credentials');
+                alert('Failed to update password.');
             }
+            saveDeletePassBtn.disabled = false;
+            saveDeletePassBtn.textContent = 'Update Password';
+        });
+    }
 
-            saveActionPassBtn.disabled = false;
-            saveActionPassBtn.textContent = 'Save Action Passwords';
+    // --- Save Backup Encryption Key (separate button) ---
+    const saveBackupPassBtn = document.getElementById('btn-save-backup-password');
+    if (saveBackupPassBtn) {
+        saveBackupPassBtn.addEventListener('click', async () => {
+            const oldVal = document.getElementById('settings-backup-lock-old-pass').value;
+            const newVal = document.getElementById('settings-backup-lock-pass').value;
+            const confVal = document.getElementById('settings-backup-lock-confirm-pass').value;
+
+            if (!oldVal || !newVal || !confVal) { alert('Please fill in all three fields.'); return; }
+            if (newVal !== confVal) { alert('New key and confirmation do not match.'); document.getElementById('settings-backup-lock-confirm-pass').focus(); return; }
+            if (oldVal !== (systemConfig.backup_lock_password || '123321')) { alert('Current Backup Key is incorrect.'); document.getElementById('settings-backup-lock-old-pass').focus(); return; }
+
+            saveBackupPassBtn.disabled = true;
+            saveBackupPassBtn.textContent = 'Saving...';
+            const success = await updateSystemSettings({ backup_lock_password: newVal });
+            if (success) {
+                alert('Backup Encryption Key updated successfully.');
+                togglePwdPanel('backup'); // close panel (clears fields)
+            } else {
+                alert('Failed to update key.');
+            }
+            saveBackupPassBtn.disabled = false;
+            saveBackupPassBtn.textContent = 'Update Key';
         });
     }
 

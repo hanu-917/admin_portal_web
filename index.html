@@ -1386,47 +1386,116 @@
 
                         <!-- Security & Credentials -->
                         <div class="card dashboard-card">
-                            <div class="card-header border-bottom" style="padding: 0 0 15px 0; margin-bottom: 20px;">
-                                <h3 style="margin: 0;">Security & Credentials</h3>
+                            <div class="card-header border-bottom" style="padding: 0 0 15px 0; margin-bottom: 16px;">
+                                <h3 style="margin: 0;">Security &amp; Credentials</h3>
                             </div>
-                            <div style="display: flex; flex-direction: column; gap: 24px;">
-                                <!-- Admin Password -->
-                                <div style="border: 1px solid var(--border); padding: 16px; border-radius: 12px;">
-                                    <strong style="display: block; margin-bottom: 12px; font-size: 0.9rem;">Change Admin
-                                        Login Password</strong>
-                                    <div style="display: grid; gap: 12px;">
-                                        <input type="password" id="settings-admin-old-pass"
-                                            placeholder="Current Password" class="filter-dropdown" style="width: 100%;">
-                                        <input type="password" id="settings-admin-new-pass" placeholder="New Password"
-                                            class="filter-dropdown" style="width: 100%;">
-                                        <button class="btn btn-primary btn-sm" id="btn-change-admin-pass"
-                                            style="width: fit-content;">Update Login Password</button>
+                            <div style="display: flex; flex-direction: column; gap: 0;">
+
+                                <!-- Admin Login Password -->
+                                <div id="pwd-entry-admin" style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px;">
+                                    <button type="button" onclick="togglePwdPanel('admin')" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
+                                        <div style="display:flex;align-items:center;gap:12px;">
+                                            <span class="material-symbols-outlined" style="background:rgba(48,86,211,0.1);color:var(--primary);padding:8px;border-radius:10px;font-size:1.2rem;">lock</span>
+                                            <div style="text-align:left;">
+                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">Admin Login Password</div>
+                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">Change the administrator account password</div>
+                                            </div>
+                                        </div>
+                                        <span class="material-symbols-outlined" id="pwd-chevron-admin" style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
+                                    </button>
+                                    <div id="pwd-panel-admin" style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
+                                        <div style="display:grid;gap:12px;">
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-admin-old-pass" placeholder="Current Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-admin-old-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-admin-new-pass" placeholder="New Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-admin-new-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-admin-confirm-pass" placeholder="Confirm New Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-admin-confirm-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div id="settings-admin-pass-match-msg" style="font-size:0.78rem;display:none;"></div>
+                                            <div style="display:flex;gap:10px;">
+                                                <button class="btn btn-primary btn-sm" id="btn-change-admin-pass">Update Password</button>
+                                                <button type="button" class="btn btn-secondary btn-sm" onclick="togglePwdPanel('admin')">Cancel</button>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <!-- Action Passwords -->
-                                <div style="border: 1px solid var(--border); padding: 16px; border-radius: 12px;">
-                                    <strong style="display: block; margin-bottom: 12px; font-size: 0.9rem;">Special
-                                        Action Passwords</strong>
-                                    <div style="display: grid; gap: 16px;">
-                                        <div class="form-group">
-                                            <label style="font-size: 0.8rem; color: var(--text-muted);">Permission
-                                                Password for Deleting Users</label>
-                                            <input type="password" id="settings-delete-user-pass"
-                                                class="filter-dropdown" style="width: 100%;"
-                                                placeholder="Enter Delete Action Password">
+                                <!-- Delete Users Permission Password -->
+                                <div id="pwd-entry-delete" style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px;">
+                                    <button type="button" onclick="togglePwdPanel('delete')" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
+                                        <div style="display:flex;align-items:center;gap:12px;">
+                                            <span class="material-symbols-outlined" style="background:rgba(239,68,68,0.1);color:#ef4444;padding:8px;border-radius:10px;font-size:1.2rem;">delete_forever</span>
+                                            <div style="text-align:left;">
+                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">Delete Users Password</div>
+                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">Permission password required to delete users</div>
+                                            </div>
                                         </div>
-                                        <div class="form-group">
-                                            <label style="font-size: 0.8rem; color: var(--text-muted);">Encryption Key
-                                                for Backups (.sql Locking)</label>
-                                            <input type="password" id="settings-backup-lock-pass"
-                                                class="filter-dropdown" style="width: 100%;"
-                                                placeholder="Enter Backup Lock Key">
+                                        <span class="material-symbols-outlined" id="pwd-chevron-delete" style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
+                                    </button>
+                                    <div id="pwd-panel-delete" style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
+                                        <div style="display:grid;gap:12px;">
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-delete-user-old-pass" placeholder="Current Delete Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-delete-user-old-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-delete-user-pass" placeholder="New Delete Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-delete-user-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-delete-user-confirm-pass" placeholder="Confirm New Delete Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-delete-user-confirm-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div id="settings-delete-pass-match-msg" style="font-size:0.78rem;display:none;"></div>
+                                            <div style="display:flex;gap:10px;">
+                                                <button class="btn btn-primary btn-sm" id="btn-save-delete-password">Update Password</button>
+                                                <button type="button" class="btn btn-secondary btn-sm" onclick="togglePwdPanel('delete')">Cancel</button>
+                                            </div>
                                         </div>
-                                        <button class="btn btn-secondary btn-sm" id="btn-save-action-passwords"
-                                            style="width: fit-content;">Save Action Passwords</button>
                                     </div>
                                 </div>
+
+                                <!-- Backup Encryption Key -->
+                                <div id="pwd-entry-backup" style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden;">
+                                    <button type="button" onclick="togglePwdPanel('backup')" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
+                                        <div style="display:flex;align-items:center;gap:12px;">
+                                            <span class="material-symbols-outlined" style="background:rgba(139,92,246,0.1);color:#8b5cf6;padding:8px;border-radius:10px;font-size:1.2rem;">shield_lock</span>
+                                            <div style="text-align:left;">
+                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">Backup Encryption Key</div>
+                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">Encryption key used to lock .sql backup files</div>
+                                            </div>
+                                        </div>
+                                        <span class="material-symbols-outlined" id="pwd-chevron-backup" style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
+                                    </button>
+                                    <div id="pwd-panel-backup" style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
+                                        <div style="display:grid;gap:12px;">
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-backup-lock-old-pass" placeholder="Current Backup Key" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-backup-lock-old-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-backup-lock-pass" placeholder="New Backup Key" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-backup-lock-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div style="position:relative;">
+                                                <input type="password" id="settings-backup-lock-confirm-pass" placeholder="Confirm New Backup Key" class="filter-dropdown" style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-backup-lock-confirm-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                            </div>
+                                            <div id="settings-backup-pass-match-msg" style="font-size:0.78rem;display:none;"></div>
+                                            <div style="display:flex;gap:10px;">
+                                                <button class="btn btn-primary btn-sm" id="btn-save-backup-password">Update Key</button>
+                                                <button type="button" class="btn btn-secondary btn-sm" onclick="togglePwdPanel('backup')">Cancel</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                             </div>
                         </div>
                     </div>
@@ -2026,7 +2095,7 @@
                 </div>
                 <div class="form-group">
                     <label for="login-password">Password</label>
-                    <input type="password" id="login-password" placeholder="••••••••" required>
+                    <input type="password" id="login-password" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" required>
                 </div>
                 <div id="login-error" class="error-msg" style="display: none;">Invalid email or password</div>
                 <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Login</button>
