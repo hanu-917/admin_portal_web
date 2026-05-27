@@ -5384,5 +5384,166 @@ document.addEventListener('DOMContentLoaded', () => {
             const rows = allLogsData.map(l => [new Date(l.created_at).toLocaleString(), l.email || 'system', l.action, l.ip_address || 'N/A', l.entity_type || 'system']);
             downloadCSV(rows, ['Timestamp', 'User/Email', 'Action', 'IP Address', 'Entity'], `ELMS_Activity_Logs_${new Date().toISOString().slice(0, 10)}.csv`);
         });
+
     }
+
+    // ─── Import Users Modal Logic ────────────────────────────────────────────────
+    (function () {
+        const modal = document.getElementById('import-users-modal');
+        const openBtn = document.getElementById('import-users-btn');
+        const closeBtn = document.getElementById('close-import-users-modal');
+        const cancelBtn = document.getElementById('import-cancel-btn');
+        const submitBtn = document.getElementById('import-submit-btn');
+        const dropZone = document.getElementById('import-drop-zone');
+        const browseBtn = document.getElementById('import-browse-btn');
+        const fileInput = document.getElementById('import-file-input');
+        const fileInfo = document.getElementById('import-file-info');
+        const fileName = document.getElementById('import-file-name');
+        const fileSize = document.getElementById('import-file-size');
+        const removeFile = document.getElementById('import-file-remove');
+
+        if (!modal || !openBtn) return;
+
+        let selectedFile = null;
+
+        function openModal() {
+            modal.style.display = 'flex';
+            resetModal();
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+            resetModal();
+        }
+
+        function resetModal() {
+            selectedFile = null;
+            if (fileInput) fileInput.value = '';
+            if (fileInfo) { fileInfo.style.display = 'none'; }
+            if (submitBtn) submitBtn.disabled = true;
+            if (dropZone) {
+                dropZone.style.borderColor = 'var(--border)';
+                dropZone.style.background = '#f8fafc';
+            }
+        }
+
+        function setFile(file) {
+            if (!file) return;
+            selectedFile = file;
+            if (fileName) fileName.textContent = file.name;
+            if (fileSize) fileSize.textContent = (file.size / 1024).toFixed(1) + ' KB';
+            if (fileInfo) { fileInfo.style.display = 'flex'; }
+            if (submitBtn) submitBtn.disabled = false;
+            if (dropZone) {
+                dropZone.style.borderColor = 'var(--primary)';
+                dropZone.style.background = 'rgba(48, 86, 211, 0.04)';
+            }
+        }
+
+        openBtn.addEventListener('click', openModal);
+        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+        if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+        // Close on backdrop click
+        modal.addEventListener('click', function (e) {
+            if (e.target === modal) closeModal();
+        });
+
+        // Browse button triggers file input
+        if (browseBtn && fileInput) {
+            browseBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                fileInput.click();
+            });
+        }
+
+        if (fileInput) {
+            fileInput.addEventListener('change', function () {
+                if (fileInput.files && fileInput.files[0]) setFile(fileInput.files[0]);
+            });
+        }
+
+        // Drop zone click (exclude browse button)
+        if (dropZone) {
+            dropZone.addEventListener('click', function (e) {
+                if (e.target === browseBtn || browseBtn.contains(e.target)) return;
+                fileInput.click();
+            });
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev => {
+                dropZone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); });
+            });
+
+            ['dragenter', 'dragover'].forEach(ev => {
+                dropZone.addEventListener(ev, () => {
+                    dropZone.style.borderColor = 'var(--primary)';
+                    dropZone.style.background = 'rgba(48, 86, 211, 0.06)';
+                });
+            });
+
+            ['dragleave'].forEach(ev => {
+                dropZone.addEventListener(ev, () => {
+                    if (!selectedFile) {
+                        dropZone.style.borderColor = 'var(--border)';
+                        dropZone.style.background = '#f8fafc';
+                    }
+                });
+            });
+
+            dropZone.addEventListener('drop', function (e) {
+                const file = e.dataTransfer.files[0];
+                if (file) setFile(file);
+            });
+        }
+
+        // Remove selected file
+        if (removeFile) {
+            removeFile.addEventListener('click', function (e) {
+                e.stopPropagation();
+                resetModal();
+            });
+        }
+
+        // Submit
+        if (submitBtn) {
+            submitBtn.addEventListener('click', async function () {
+                if (!selectedFile) return;
+
+                const originalHtml = submitBtn.innerHTML;
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:1rem;animation:spin 1.5s linear infinite;">sync</span> Importing...';
+
+                try {
+                    const formData = new FormData();
+                    formData.append('file', selectedFile);
+
+                    const response = await authFetch(`${API_BASE_URL}/users/import`, {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    const result = await response.json();
+
+                    if (result.success) {
+                        closeModal();
+                        fetchUsers();
+                        updateDashboardStats();
+                        const count = result.imported || result.count || '?';
+                        alert(`✓ Successfully imported ${count} user(s).`);
+                    } else {
+                        alert('Import failed: ' + (result.message || 'Unknown error'));
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = originalHtml;
+                    }
+                } catch (err) {
+                    console.error('Import error:', err);
+                    alert('Import failed: ' + err.message);
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHtml;
+                }
+            });
+        }
+    })();
+    // ─── End Import Users Modal Logic ────────────────────────────────────────────
+
 });
