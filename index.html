@@ -1207,49 +1207,252 @@
                 <!-- Reports Section -->
                 <section id="reports" class="view-section">
                     <div class="section-header">
-                        <h2>System Reports & Analytics</h2>
+                        <h2>System Reports &amp; Analytics</h2>
                     </div>
-                    <div class="dashboard-grid two-cols">
-                        <div class="card dashboard-card">
-                            <div class="card-header border-bottom">
-                                <h3>Export Data</h3>
+
+                    <!-- Summary Stat Cards -->
+                    <div class="stats-grid" style="margin-bottom:24px;">
+                        <div class="stat-card" style="background:var(--surface);border:1px solid var(--border);">
+                            <div class="stat-icon" style="background:rgba(48,86,211,0.1);color:var(--primary);">
+                                <span class="material-symbols-outlined">group</span>
                             </div>
-                            <div style="padding: 20px 0; display: flex; flex-direction: column; gap: 16px;">
-                                <p class="text-muted">Download comprehensive CSV reports for auditing.</p>
-                                <button class="btn btn-primary"
-                                    style="display: flex; gap: 8px; justify-content: center;"><span
-                                        class="material-symbols-outlined">download</span> Export User Activity</button>
-                                <button class="btn btn-secondary"
-                                    style="display: flex; gap: 8px; justify-content: center;"><span
-                                        class="material-symbols-outlined">download</span> Export Course
-                                    Enrollments</button>
+                            <div class="stat-info">
+                                <h3 style="color:var(--text-muted);">Total Users</h3>
+                                <p class="stat-value" id="rpt-total-users" style="color:var(--text-dark);">-</p>
                             </div>
                         </div>
-                        <div class="card dashboard-card" style="grid-column: span 1;">
-                            <div class="card-header border-bottom">
-                                <h3>Course Analytics</h3>
+                        <div class="stat-card" style="background:var(--surface);border:1px solid var(--border);">
+                            <div class="stat-icon" style="background:rgba(16,185,129,0.1);color:#10b981;">
+                                <span class="material-symbols-outlined">how_to_reg</span>
                             </div>
-                            <div style="padding: 20px 0;">
-                                <div style="margin-bottom: 24px;">
-                                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                                        <strong>Course Completion Rate</strong>
-                                        <span id="report-completion-text">-%</span>
-                                    </div>
-                                    <div
-                                        style="width: 100%; height: 12px; background: #e2e8f0; border-radius: 6px; overflow: hidden;">
-                                        <div id="report-completion-bar"
-                                            style="width: 0%; height: 100%; background: var(--success);"></div>
+                            <div class="stat-info">
+                                <h3 style="color:var(--text-muted);">Active Users</h3>
+                                <p class="stat-value" id="rpt-active-users" style="color:var(--text-dark);">-</p>
+                            </div>
+                        </div>
+                        <div class="stat-card" style="background:var(--surface);border:1px solid var(--border);">
+                            <div class="stat-icon" style="background:rgba(245,158,11,0.1);color:#f59e0b;">
+                                <span class="material-symbols-outlined">school</span>
+                            </div>
+                            <div class="stat-info">
+                                <h3 style="color:var(--text-muted);">Students</h3>
+                                <p class="stat-value" id="rpt-students" style="color:var(--text-dark);">-</p>
+                            </div>
+                        </div>
+                        <div class="stat-card" style="background:var(--surface);border:1px solid var(--border);">
+                            <div class="stat-icon" style="background:rgba(139,92,246,0.1);color:#8b5cf6;">
+                                <span class="material-symbols-outlined">person_book</span>
+                            </div>
+                            <div class="stat-info">
+                                <h3 style="color:var(--text-muted);">Instructors</h3>
+                                <p class="stat-value" id="rpt-instructors" style="color:var(--text-dark);">-</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Export Data Card -->
+                    <div class="card" style="margin-bottom:24px;padding:20px;">
+                        <div class="card-header border-bottom" style="padding:0 0 15px 0;margin-bottom:16px;">
+                            <h3>
+                                <span class="material-symbols-outlined"
+                                    style="vertical-align:middle;font-size:1.2rem;margin-right:6px;color:var(--primary);">download</span>
+                                Export Data
+                            </h3>
+                        </div>
+                        <p class="text-muted" style="margin-bottom:16px;font-size:0.9rem;">Download comprehensive CSV
+                            reports for auditing and analysis.</p>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+                            <button id="export-all-users-btn" class="btn btn-primary"
+                                style="display:flex;gap:8px;align-items:center;">
+                                <span class="material-symbols-outlined">group</span> All Users (Full Data)
+                            </button>
+                            <button id="export-students-btn" class="btn btn-secondary"
+                                style="display:flex;gap:8px;align-items:center;">
+                                <span class="material-symbols-outlined">school</span> Students Only
+                            </button>
+                            <button id="export-instructors-btn" class="btn btn-secondary"
+                                style="display:flex;gap:8px;align-items:center;">
+                                <span class="material-symbols-outlined">person_book</span> Instructors Only
+                            </button>
+                            <button id="export-pending-users-btn" class="btn btn-secondary"
+                                style="display:flex;gap:8px;align-items:center;color:#f59e0b;border-color:#fde68a;background:#fffbeb;">
+                                <span class="material-symbols-outlined">pending</span> Pending Users
+                            </button>
+                            <button id="export-suspended-users-btn" class="btn btn-secondary"
+                                style="display:flex;gap:8px;align-items:center;color:#ef4444;border-color:#fca5a5;background:#fef2f2;">
+                                <span class="material-symbols-outlined">block</span> Suspended Users
+                            </button>
+                            <button id="export-dept-report-btn" class="btn btn-secondary"
+                                style="display:flex;gap:8px;align-items:center;">
+                                <span class="material-symbols-outlined">category</span> Department Report
+                            </button>
+                            <button id="export-user-activity-btn" class="btn btn-secondary"
+                                style="display:flex;gap:8px;align-items:center;">
+                                <span class="material-symbols-outlined">history</span> Activity Logs
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Full Users List Report -->
+                    <div class="card" style="margin-bottom:24px;padding:0;">
+                        <div class="card-header border-bottom" style="padding:16px 20px;">
+                            <h3>
+                                <span class="material-symbols-outlined"
+                                    style="vertical-align:middle;font-size:1.2rem;margin-right:6px;color:var(--primary);">manage_accounts</span>
+                                All Users — Full Directory
+                            </h3>
+                            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                                <div style="position:relative;">
+                                    <span class="material-symbols-outlined"
+                                        style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:1rem;pointer-events:none;">search</span>
+                                    <input type="text" id="report-user-search" placeholder="Search users..."
+                                        style="padding:8px 10px 8px 34px;border:1px solid var(--border);border-radius:10px;font-size:0.85rem;outline:none;width:200px;">
+                                </div>
+                                <select id="report-role-filter" class="filter-dropdown"
+                                    style="padding:8px 12px;border-radius:10px;font-size:0.85rem;">
+                                    <option value="all">All Roles</option>
+                                    <option value="Student">Students</option>
+                                    <option value="Instructor">Instructors</option>
+                                    <option value="Admin">Admins</option>
+                                </select>
+                                <select id="report-status-filter" class="filter-dropdown"
+                                    style="padding:8px 12px;border-radius:10px;font-size:0.85rem;">
+                                    <option value="all">All Status</option>
+                                    <option value="Online">Online</option>
+                                    <option value="Active">Active</option>
+                                    <option value="Pending">Pending</option>
+                                    <option value="Suspended">Suspended</option>
+                                </select>
+                                <select id="report-dept-filter" class="filter-dropdown"
+                                    style="padding:8px 12px;border-radius:10px;font-size:0.85rem;">
+                                    <option value="all">All Departments</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table class="data-table" id="report-users-table" style="min-width:1100px;">
+                                <thead>
+                                    <tr>
+                                        <th style="width:30px;">#</th>
+                                        <th>Full Name</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th>Faculty</th>
+                                        <th>Department</th>
+                                        <th>Year</th>
+                                        <th>Section</th>
+                                        <th>Inst. ID</th>
+                                        <th>Phone</th>
+                                        <th>Recovery Email</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="report-users-table-body">
+                                    <tr>
+                                        <td colspan="12"
+                                            style="text-align:center;padding:40px;color:var(--text-muted);">
+                                            <div class="spinner-sm" style="display:inline-block;margin-bottom:8px;">
+                                            </div>
+                                            <p>Loading user data...</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div
+                            style="padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                            <span id="report-user-count" class="text-muted" style="font-size:0.85rem;">- users</span>
+                        </div>
+                    </div>
+
+                    <!-- Role + Status Breakdown -->
+                    <div class="dashboard-grid two-cols" style="margin-bottom:24px;">
+                        <div class="card">
+                            <div class="card-header border-bottom" style="padding:0 0 12px 0;margin-bottom:12px;">
+                                <h3>
+                                    <span class="material-symbols-outlined"
+                                        style="vertical-align:middle;font-size:1.1rem;margin-right:4px;color:var(--primary);">badge</span>
+                                    Users by Role
+                                </h3>
+                            </div>
+                            <div id="report-role-breakdown" style="display:flex;flex-direction:column;gap:10px;"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header border-bottom" style="padding:0 0 12px 0;margin-bottom:12px;">
+                                <h3>
+                                    <span class="material-symbols-outlined"
+                                        style="vertical-align:middle;font-size:1.1rem;margin-right:4px;color:var(--primary);">donut_large</span>
+                                    Users by Account Status
+                                </h3>
+                            </div>
+                            <div id="report-status-breakdown" style="display:flex;flex-direction:column;gap:10px;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Department Breakdown Table -->
+                    <div class="card" style="margin-bottom:24px;padding:0;">
+                        <div class="card-header border-bottom" style="padding:16px 20px;">
+                            <h3>
+                                <span class="material-symbols-outlined"
+                                    style="vertical-align:middle;font-size:1.2rem;margin-right:6px;color:var(--primary);">category</span>
+                                Users by Department
+                            </h3>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table class="data-table" id="report-dept-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Department</th>
+                                        <th>Faculty</th>
+                                        <th style="text-align:center;">Students</th>
+                                        <th style="text-align:center;">Instructors</th>
+                                        <th style="text-align:center;">Total</th>
+                                        <th>Distribution</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="report-dept-table-body">
+                                    <tr>
+                                        <td colspan="7" style="text-align:center;padding:40px;color:var(--text-muted);">
+                                            Loading...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Course Analytics -->
+                    <div class="card" style="padding:20px;">
+                        <div class="card-header border-bottom" style="padding:0 0 15px 0;margin-bottom:20px;">
+                            <h3>
+                                <span class="material-symbols-outlined"
+                                    style="vertical-align:middle;font-size:1.2rem;margin-right:6px;color:var(--primary);">analytics</span>
+                                Course Analytics
+                            </h3>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+                            <div>
+                                <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                                    <strong>Course Completion Rate</strong>
+                                    <span id="report-completion-text">-%</span>
+                                </div>
+                                <div
+                                    style="width:100%;height:12px;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+                                    <div id="report-completion-bar"
+                                        style="width:0%;height:100%;background:var(--success);transition:width 1s ease;">
                                     </div>
                                 </div>
-                                <div>
-                                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                                        <strong>Active Users this Week</strong>
-                                        <span id="report-active-users-text">-%</span>
-                                    </div>
-                                    <div
-                                        style="width: 100%; height: 12px; background: #e2e8f0; border-radius: 6px; overflow: hidden;">
-                                        <div id="report-active-users-bar"
-                                            style="width: 0%; height: 100%; background: var(--primary);"></div>
+                            </div>
+                            <div>
+                                <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                                    <strong>Active Users this Week</strong>
+                                    <span id="report-active-users-text">-%</span>
+                                </div>
+                                <div
+                                    style="width:100%;height:12px;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+                                    <div id="report-active-users-bar"
+                                        style="width:0%;height:100%;background:var(--primary);transition:width 1s ease;">
                                     </div>
                                 </div>
                             </div>
@@ -1392,105 +1595,171 @@
                             <div style="display: flex; flex-direction: column; gap: 0;">
 
                                 <!-- Admin Login Password -->
-                                <div id="pwd-entry-admin" style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px;">
-                                    <button type="button" onclick="togglePwdPanel('admin')" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
+                                <div id="pwd-entry-admin"
+                                    style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px;">
+                                    <button type="button" onclick="togglePwdPanel('admin')"
+                                        style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
                                         <div style="display:flex;align-items:center;gap:12px;">
-                                            <span class="material-symbols-outlined" style="background:rgba(48,86,211,0.1);color:var(--primary);padding:8px;border-radius:10px;font-size:1.2rem;">lock</span>
+                                            <span class="material-symbols-outlined"
+                                                style="background:rgba(48,86,211,0.1);color:var(--primary);padding:8px;border-radius:10px;font-size:1.2rem;">lock</span>
                                             <div style="text-align:left;">
-                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">Admin Login Password</div>
-                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">Change the administrator account password</div>
+                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">
+                                                    Admin Login Password</div>
+                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">
+                                                    Change the administrator account password</div>
                                             </div>
                                         </div>
-                                        <span class="material-symbols-outlined" id="pwd-chevron-admin" style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
+                                        <span class="material-symbols-outlined" id="pwd-chevron-admin"
+                                            style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
                                     </button>
-                                    <div id="pwd-panel-admin" style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
+                                    <div id="pwd-panel-admin"
+                                        style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
                                         <div style="display:grid;gap:12px;">
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-admin-old-pass" placeholder="Current Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-admin-old-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-admin-old-pass"
+                                                    placeholder="Current Password" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-admin-old-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-admin-new-pass" placeholder="New Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-admin-new-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-admin-new-pass"
+                                                    placeholder="New Password" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-admin-new-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-admin-confirm-pass" placeholder="Confirm New Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-admin-confirm-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-admin-confirm-pass"
+                                                    placeholder="Confirm New Password" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-admin-confirm-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
-                                            <div id="settings-admin-pass-match-msg" style="font-size:0.78rem;display:none;"></div>
+                                            <div id="settings-admin-pass-match-msg"
+                                                style="font-size:0.78rem;display:none;"></div>
                                             <div style="display:flex;gap:10px;">
-                                                <button class="btn btn-primary btn-sm" id="btn-change-admin-pass">Update Password</button>
-                                                <button type="button" class="btn btn-secondary btn-sm" onclick="togglePwdPanel('admin')">Cancel</button>
+                                                <button class="btn btn-primary btn-sm" id="btn-change-admin-pass">Update
+                                                    Password</button>
+                                                <button type="button" class="btn btn-secondary btn-sm"
+                                                    onclick="togglePwdPanel('admin')">Cancel</button>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Delete Users Permission Password -->
-                                <div id="pwd-entry-delete" style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px;">
-                                    <button type="button" onclick="togglePwdPanel('delete')" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
+                                <div id="pwd-entry-delete"
+                                    style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px;">
+                                    <button type="button" onclick="togglePwdPanel('delete')"
+                                        style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
                                         <div style="display:flex;align-items:center;gap:12px;">
-                                            <span class="material-symbols-outlined" style="background:rgba(239,68,68,0.1);color:#ef4444;padding:8px;border-radius:10px;font-size:1.2rem;">delete_forever</span>
+                                            <span class="material-symbols-outlined"
+                                                style="background:rgba(239,68,68,0.1);color:#ef4444;padding:8px;border-radius:10px;font-size:1.2rem;">delete_forever</span>
                                             <div style="text-align:left;">
-                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">Delete Users Password</div>
-                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">Permission password required to delete users</div>
+                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">
+                                                    Delete Users Password</div>
+                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">
+                                                    Permission password required to delete users</div>
                                             </div>
                                         </div>
-                                        <span class="material-symbols-outlined" id="pwd-chevron-delete" style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
+                                        <span class="material-symbols-outlined" id="pwd-chevron-delete"
+                                            style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
                                     </button>
-                                    <div id="pwd-panel-delete" style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
+                                    <div id="pwd-panel-delete"
+                                        style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
                                         <div style="display:grid;gap:12px;">
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-delete-user-old-pass" placeholder="Current Delete Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-delete-user-old-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-delete-user-old-pass"
+                                                    placeholder="Current Delete Password" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-delete-user-old-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-delete-user-pass" placeholder="New Delete Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-delete-user-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-delete-user-pass"
+                                                    placeholder="New Delete Password" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-delete-user-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-delete-user-confirm-pass" placeholder="Confirm New Delete Password" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-delete-user-confirm-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-delete-user-confirm-pass"
+                                                    placeholder="Confirm New Delete Password" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-delete-user-confirm-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
-                                            <div id="settings-delete-pass-match-msg" style="font-size:0.78rem;display:none;"></div>
+                                            <div id="settings-delete-pass-match-msg"
+                                                style="font-size:0.78rem;display:none;"></div>
                                             <div style="display:flex;gap:10px;">
-                                                <button class="btn btn-primary btn-sm" id="btn-save-delete-password">Update Password</button>
-                                                <button type="button" class="btn btn-secondary btn-sm" onclick="togglePwdPanel('delete')">Cancel</button>
+                                                <button class="btn btn-primary btn-sm"
+                                                    id="btn-save-delete-password">Update Password</button>
+                                                <button type="button" class="btn btn-secondary btn-sm"
+                                                    onclick="togglePwdPanel('delete')">Cancel</button>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Backup Encryption Key -->
-                                <div id="pwd-entry-backup" style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden;">
-                                    <button type="button" onclick="togglePwdPanel('backup')" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
+                                <div id="pwd-entry-backup"
+                                    style="border: 1px solid var(--border); border-radius: 12px; overflow: hidden;">
+                                    <button type="button" onclick="togglePwdPanel('backup')"
+                                        style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border:none;cursor:pointer;gap:12px;transition:background 0.2s;">
                                         <div style="display:flex;align-items:center;gap:12px;">
-                                            <span class="material-symbols-outlined" style="background:rgba(139,92,246,0.1);color:#8b5cf6;padding:8px;border-radius:10px;font-size:1.2rem;">shield_lock</span>
+                                            <span class="material-symbols-outlined"
+                                                style="background:rgba(139,92,246,0.1);color:#8b5cf6;padding:8px;border-radius:10px;font-size:1.2rem;">shield_lock</span>
                                             <div style="text-align:left;">
-                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">Backup Encryption Key</div>
-                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">Encryption key used to lock .sql backup files</div>
+                                                <div style="font-weight:600;font-size:0.9rem;color:var(--text-dark);">
+                                                    Backup Encryption Key</div>
+                                                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">
+                                                    Encryption key used to lock .sql backup files</div>
                                             </div>
                                         </div>
-                                        <span class="material-symbols-outlined" id="pwd-chevron-backup" style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
+                                        <span class="material-symbols-outlined" id="pwd-chevron-backup"
+                                            style="color:var(--text-muted);font-size:1.3rem;transition:transform 0.2s;">chevron_right</span>
                                     </button>
-                                    <div id="pwd-panel-backup" style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
+                                    <div id="pwd-panel-backup"
+                                        style="display:none;padding:16px;background:#f8fafc;border-top:1px solid var(--border);">
                                         <div style="display:grid;gap:12px;">
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-backup-lock-old-pass" placeholder="Current Backup Key" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-backup-lock-old-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-backup-lock-old-pass"
+                                                    placeholder="Current Backup Key" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-backup-lock-old-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-backup-lock-pass" placeholder="New Backup Key" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-backup-lock-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-backup-lock-pass"
+                                                    placeholder="New Backup Key" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-backup-lock-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
                                             <div style="position:relative;">
-                                                <input type="password" id="settings-backup-lock-confirm-pass" placeholder="Confirm New Backup Key" class="filter-dropdown" style="width:100%;padding-right:44px;">
-                                                <span class="material-symbols-outlined" onclick="togglePassVis('settings-backup-lock-confirm-pass',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
+                                                <input type="password" id="settings-backup-lock-confirm-pass"
+                                                    placeholder="Confirm New Backup Key" class="filter-dropdown"
+                                                    style="width:100%;padding-right:44px;">
+                                                <span class="material-symbols-outlined"
+                                                    onclick="togglePassVis('settings-backup-lock-confirm-pass',this)"
+                                                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--text-muted);font-size:1.2rem;user-select:none;">visibility_off</span>
                                             </div>
-                                            <div id="settings-backup-pass-match-msg" style="font-size:0.78rem;display:none;"></div>
+                                            <div id="settings-backup-pass-match-msg"
+                                                style="font-size:0.78rem;display:none;"></div>
                                             <div style="display:flex;gap:10px;">
-                                                <button class="btn btn-primary btn-sm" id="btn-save-backup-password">Update Key</button>
-                                                <button type="button" class="btn btn-secondary btn-sm" onclick="togglePwdPanel('backup')">Cancel</button>
+                                                <button class="btn btn-primary btn-sm"
+                                                    id="btn-save-backup-password">Update Key</button>
+                                                <button type="button" class="btn btn-secondary btn-sm"
+                                                    onclick="togglePwdPanel('backup')">Cancel</button>
                                             </div>
                                         </div>
                                     </div>

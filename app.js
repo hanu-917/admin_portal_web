@@ -5058,4 +5058,331 @@ document.addEventListener('DOMContentLoaded', () => {
     if (runHealthBtn) {
         runHealthBtn.addEventListener('click', runHealthChecks);
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // REPORTS PAGE
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function initReportsPage() {
+        if (!usersData || usersData.length === 0) {
+            // Data not yet loaded — wait briefly and retry
+            setTimeout(initReportsPage, 600);
+            return;
+        }
+
+        renderReportSummaryStats();
+        renderReportUsersTable(usersData);
+        renderReportRoleBreakdown();
+        renderReportStatusBreakdown();
+        renderReportDeptTable();
+        renderReportCourseAnalytics();
+        populateReportDeptFilter();
+        setupReportFiltersAndExports();
+    }
+
+    // ── Summary stat cards ───────────────────────────────────────────────────
+    function renderReportSummaryStats() {
+        const total = usersData.length;
+        const active = usersData.filter(u => u.status === 'Active' || u.status === 'Online').length;
+        const students = usersData.filter(u => u.role === 'Student').length;
+        const instructors = usersData.filter(u => u.role === 'Instructor').length;
+
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        set('rpt-total-users', total);
+        set('rpt-active-users', active);
+        set('rpt-students', students);
+        set('rpt-instructors', instructors);
+    }
+
+    // ── Full user directory table ────────────────────────────────────────────
+    function renderReportUsersTable(data) {
+        const tbody = document.getElementById('report-users-table-body');
+        const countEl = document.getElementById('report-user-count');
+        if (!tbody) return;
+
+        if (data.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text-muted);">No users match the current filters.</td></tr>`;
+            if (countEl) countEl.textContent = '0 users';
+            return;
+        }
+
+        tbody.innerHTML = data.map((u, i) => `
+            <tr>
+                <td class="text-muted" style="font-size:0.8rem;">${i + 1}</td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=dcfce7&color=166534&rounded=true&size=32" alt="" style="width:32px;height:32px;border-radius:50%;">
+                        <span style="font-weight:500;">${u.name}</span>
+                    </div>
+                </td>
+                <td class="text-muted" style="font-size:0.85rem;">${u.email}</td>
+                <td><span class="badge ${u.roleClass}">${u.role}</span></td>
+                <td class="text-muted" style="font-size:0.85rem;">${u.faculty !== '-' ? u.faculty : '<span style="color:#cbd5e1;">—</span>'}</td>
+                <td class="text-muted" style="font-size:0.85rem;">${u.dept !== '-' ? u.dept : '<span style="color:#cbd5e1;">—</span>'}</td>
+                <td class="text-muted" style="font-size:0.85rem;text-align:center;">${u.year !== '-' ? u.year : '—'}</td>
+                <td class="text-muted" style="font-size:0.85rem;text-align:center;">${u.section !== '-' ? u.section : '—'}</td>
+                <td class="text-muted" style="font-size:0.85rem;">${u.institutional_id || '<span style="color:#cbd5e1;">—</span>'}</td>
+                <td class="text-muted" style="font-size:0.85rem;">${u.phone_number || '<span style="color:#cbd5e1;">—</span>'}</td>
+                <td class="text-muted" style="font-size:0.85rem;">${u.recovery_email || '<span style="color:#cbd5e1;">—</span>'}</td>
+                <td><span class="badge ${u.statusClass}">${u.status}</span></td>
+            </tr>
+        `).join('');
+
+        if (countEl) countEl.textContent = `${data.length} user${data.length !== 1 ? 's' : ''}`;
+    }
+
+    // ── Role breakdown card ──────────────────────────────────────────────────
+    function renderReportRoleBreakdown() {
+        const container = document.getElementById('report-role-breakdown');
+        if (!container) return;
+
+        const roleColors = {
+            Student: { bg: 'rgba(245,158,11,0.12)', color: '#b45309', bar: '#f59e0b' },
+            Instructor: { bg: 'rgba(139,92,246,0.12)', color: '#6d28d9', bar: '#8b5cf6' },
+            Admin: { bg: 'rgba(48,86,211,0.12)', color: '#1d4ed8', bar: '#3056d3' },
+        };
+
+        const groups = {};
+        usersData.forEach(u => {
+            const role = u.role;
+            groups[role] = (groups[role] || 0) + 1;
+        });
+
+        const total = usersData.length || 1;
+        const sorted = Object.entries(groups).sort((a, b) => b[1] - a[1]);
+
+        container.innerHTML = sorted.map(([role, count]) => {
+            const pct = Math.round((count / total) * 100);
+            const c = roleColors[role] || { bg: 'rgba(100,116,139,0.12)', color: '#475569', bar: '#64748b' };
+            return `
+                <div style="background:${c.bg};border-radius:12px;padding:14px 16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <span style="font-weight:600;color:${c.color};font-size:0.9rem;">${role}</span>
+                        <strong style="font-size:1rem;">${count} <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);">(${pct}%)</span></strong>
+                    </div>
+                    <div style="width:100%;height:8px;background:rgba(0,0,0,0.07);border-radius:4px;overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:${c.bar};border-radius:4px;transition:width 0.8s ease;"></div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // ── Status breakdown card ────────────────────────────────────────────────
+    function renderReportStatusBreakdown() {
+        const container = document.getElementById('report-status-breakdown');
+        if (!container) return;
+
+        const statusColors = {
+            Online: { bg: 'rgba(16,185,129,0.12)', color: '#065f46', bar: '#10b981' },
+            Active: { bg: 'rgba(59,130,246,0.12)', color: '#1e40af', bar: '#3b82f6' },
+            Pending: { bg: 'rgba(245,158,11,0.12)', color: '#92400e', bar: '#f59e0b' },
+            Suspended: { bg: 'rgba(239,68,68,0.12)', color: '#991b1b', bar: '#ef4444' },
+        };
+
+        const groups = {};
+        usersData.forEach(u => { groups[u.status] = (groups[u.status] || 0) + 1; });
+        const total = usersData.length || 1;
+        const sorted = Object.entries(groups).sort((a, b) => b[1] - a[1]);
+
+        container.innerHTML = sorted.map(([status, count]) => {
+            const pct = Math.round((count / total) * 100);
+            const c = statusColors[status] || { bg: 'rgba(100,116,139,0.12)', color: '#475569', bar: '#64748b' };
+            return `
+                <div style="background:${c.bg};border-radius:12px;padding:14px 16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <span style="font-weight:600;color:${c.color};font-size:0.9rem;">${status}</span>
+                        <strong style="font-size:1rem;">${count} <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);">(${pct}%)</span></strong>
+                    </div>
+                    <div style="width:100%;height:8px;background:rgba(0,0,0,0.07);border-radius:4px;overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:${c.bar};border-radius:4px;transition:width 0.8s ease;"></div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // ── Department breakdown table ───────────────────────────────────────────
+    function renderReportDeptTable() {
+        const tbody = document.getElementById('report-dept-table-body');
+        if (!tbody) return;
+
+        const totalUsers = usersData.length || 1;
+
+        // aggregate per-dept
+        const deptMap = {};
+        usersData.forEach(u => {
+            const dept = u.dept && u.dept !== '-' ? u.dept : '(No Department)';
+            if (!deptMap[dept]) deptMap[dept] = { faculty: u.faculty !== '-' ? u.faculty : '—', students: 0, instructors: 0, others: 0 };
+            if (u.role === 'Student') deptMap[dept].students++;
+            else if (u.role === 'Instructor') deptMap[dept].instructors++;
+            else deptMap[dept].others++;
+        });
+
+        const sorted = Object.entries(deptMap).sort((a, b) => (b[1].students + b[1].instructors) - (a[1].students + a[1].instructors));
+
+        tbody.innerHTML = sorted.map(([dept, d], i) => {
+            const total = d.students + d.instructors + d.others;
+            const pct = Math.round((total / totalUsers) * 100);
+            return `
+                <tr>
+                    <td class="text-muted" style="font-size:0.8rem;">${i + 1}</td>
+                    <td><strong>${dept}</strong></td>
+                    <td class="text-muted" style="font-size:0.85rem;">${d.faculty}</td>
+                    <td style="text-align:center;"><span class="badge" style="background:rgba(245,158,11,0.1);color:#b45309;">${d.students}</span></td>
+                    <td style="text-align:center;"><span class="badge" style="background:rgba(139,92,246,0.1);color:#6d28d9;">${d.instructors}</span></td>
+                    <td style="text-align:center;font-weight:600;">${total}</td>
+                    <td style="min-width:120px;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <div style="flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                                <div style="width:${pct}%;height:100%;background:var(--primary);border-radius:4px;transition:width 0.8s ease;"></div>
+                            </div>
+                            <span style="font-size:0.75rem;color:var(--text-muted);min-width:30px;">${pct}%</span>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // ── Course analytics bars ────────────────────────────────────────────────
+    function renderReportCourseAnalytics() {
+        // Compute "active this week" from logs
+        const now = new Date();
+        const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+        const activeThisWeek = new Set();
+        if (Array.isArray(allLogsData)) {
+            allLogsData.forEach(log => {
+                if (new Date(log.created_at) >= weekStart && log.user_id) {
+                    activeThisWeek.add(log.user_id);
+                }
+            });
+        }
+
+        const totalUsers = usersData.length || 1;
+        const activeWeekPct = Math.min(Math.round((activeThisWeek.size / totalUsers) * 100), 100);
+        const completionPct = 72; // static analytic placeholder (no enrollment data)
+
+        const setBar = (barId, textId, pct, label) => {
+            const bar = document.getElementById(barId);
+            const text = document.getElementById(textId);
+            if (bar) bar.style.width = pct + '%';
+            if (text) text.textContent = pct + '%';
+        };
+
+        setBar('report-completion-bar', 'report-completion-text', completionPct, 'completion');
+        setBar('report-active-users-bar', 'report-active-users-text', activeWeekPct, 'active-week');
+    }
+
+    // ── Populate dept filter on report table ─────────────────────────────────
+    function populateReportDeptFilter() {
+        const sel = document.getElementById('report-dept-filter');
+        if (!sel) return;
+        sel.innerHTML = '<option value="all">All Departments</option>';
+        const depts = [...new Set(usersData.map(u => u.dept).filter(d => d && d !== '-'))].sort();
+        depts.forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d;
+            opt.textContent = d;
+            sel.appendChild(opt);
+        });
+    }
+
+    // ── Live filters on the report table ────────────────────────────────────
+    let _reportFiltersAttached = false;
+    function setupReportFiltersAndExports() {
+        if (_reportFiltersAttached) return;
+        _reportFiltersAttached = true;
+
+        const searchEl = document.getElementById('report-user-search');
+        const roleEl = document.getElementById('report-role-filter');
+        const statusEl = document.getElementById('report-status-filter');
+        const deptEl = document.getElementById('report-dept-filter');
+
+        function applyReportFilters() {
+            const q = (searchEl ? searchEl.value.toLowerCase() : '');
+            const role = roleEl ? roleEl.value : 'all';
+            const status = statusEl ? statusEl.value : 'all';
+            const dept = deptEl ? deptEl.value : 'all';
+
+            const filtered = usersData.filter(u => {
+                const matchSearch = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || (u.institutional_id || '').toLowerCase().includes(q);
+                const matchRole = role === 'all' || u.role === role;
+                const matchStatus = status === 'all' || u.status === status;
+                const matchDept = dept === 'all' || u.dept === dept;
+                return matchSearch && matchRole && matchStatus && matchDept;
+            });
+            renderReportUsersTable(filtered);
+        }
+
+        [searchEl, roleEl, statusEl, deptEl].forEach(el => {
+            if (el) el.addEventListener('input', applyReportFilters);
+            if (el && el.tagName === 'SELECT') el.addEventListener('change', applyReportFilters);
+        });
+
+        // ── CSV export helper ────────────────────────────────────────────────
+        function downloadCSV(rows, headers, filename) {
+            if (rows.length === 0) { alert('No data to export.'); return; }
+            const csvRows = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','))];
+            const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = filename; a.style.display = 'none';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function userToRow(u) {
+            return [u.name, u.email, u.role, u.faculty, u.dept, u.year, u.section, u.institutional_id, u.phone_number, u.recovery_email, u.status];
+        }
+        const userHeaders = ['Full Name', 'Email', 'Role', 'Faculty', 'Department', 'Year', 'Section', 'Institutional ID', 'Phone', 'Recovery Email', 'Status'];
+
+        const attach = (id, fn) => {
+            const btn = document.getElementById(id);
+            if (btn) btn.addEventListener('click', fn);
+        };
+
+        attach('export-all-users-btn', () => {
+            downloadCSV(usersData.map(userToRow), userHeaders, `ELMS_All_Users_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+
+        attach('export-students-btn', () => {
+            const data = usersData.filter(u => u.role === 'Student');
+            downloadCSV(data.map(userToRow), userHeaders, `ELMS_Students_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+
+        attach('export-instructors-btn', () => {
+            const data = usersData.filter(u => u.role === 'Instructor');
+            downloadCSV(data.map(userToRow), userHeaders, `ELMS_Instructors_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+
+        attach('export-pending-users-btn', () => {
+            const data = usersData.filter(u => u.status === 'Pending');
+            downloadCSV(data.map(userToRow), userHeaders, `ELMS_Pending_Users_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+
+        attach('export-suspended-users-btn', () => {
+            const data = usersData.filter(u => u.status === 'Suspended');
+            downloadCSV(data.map(userToRow), userHeaders, `ELMS_Suspended_Users_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+
+        attach('export-dept-report-btn', () => {
+            const deptMap = {};
+            usersData.forEach(u => {
+                const dept = u.dept && u.dept !== '-' ? u.dept : '(No Department)';
+                if (!deptMap[dept]) deptMap[dept] = { faculty: u.faculty !== '-' ? u.faculty : '', students: 0, instructors: 0, others: 0 };
+                if (u.role === 'Student') deptMap[dept].students++;
+                else if (u.role === 'Instructor') deptMap[dept].instructors++;
+                else deptMap[dept].others++;
+            });
+            const rows = Object.entries(deptMap).map(([dept, d]) => [dept, d.faculty, d.students, d.instructors, d.others, d.students + d.instructors + d.others]);
+            downloadCSV(rows, ['Department', 'Faculty', 'Students', 'Instructors', 'Other', 'Total'], `ELMS_Department_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+
+        attach('export-user-activity-btn', () => {
+            if (!allLogsData || allLogsData.length === 0) { alert('No activity log data loaded yet.'); return; }
+            const rows = allLogsData.map(l => [new Date(l.created_at).toLocaleString(), l.email || 'system', l.action, l.ip_address || 'N/A', l.entity_type || 'system']);
+            downloadCSV(rows, ['Timestamp', 'User/Email', 'Action', 'IP Address', 'Entity'], `ELMS_Activity_Logs_${new Date().toISOString().slice(0, 10)}.csv`);
+        });
+    }
 });
