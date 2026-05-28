@@ -1293,7 +1293,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         middle_name: u.middle_name || '-',
                         last_name: u.last_name || '-',
                         department_id: u.department_id || '-',
-                        name: `${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim() || 'Unknown',
+                        name: `${u.first_name || ''} ${u.middle_name || ''}`.replace(/\s+/g, ' ').trim() || 'Unknown',
                         email: u.email,
                         role: u.role ? (u.role.charAt(0).toUpperCase() + u.role.slice(1)) : 'Student',
                         roleClass: u.role === 'admin' ? 'role-admin' : (u.role === 'instructor' ? 'role-instructor' : 'role-student'),
@@ -1304,6 +1304,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         institutional_id: u.institutional_id || '',
                         phone_number: u.phone_number || '',
                         recovery_email: u.recovery_email || '',
+                        gpa: u.gpa || null,
+                        created_at: u.created_at,
                         isOnline,
                         accountStatus,
                         status,
@@ -1766,6 +1768,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const deptFilter = document.getElementById('dept-filter');
     const yearFilter = document.getElementById('year-filter');
     const sectionFilter = document.getElementById('section-filter');
+    const alphabetFilter = document.getElementById('alphabet-filter');
+    const timeFilter = document.getElementById('time-filter');
     const resetBtn = document.getElementById('reset-filters');
 
     function filterUsers() {
@@ -1776,6 +1780,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const dept = deptFilter ? deptFilter.value : 'all';
         const year = yearFilter ? yearFilter.value : 'all';
         const section = sectionFilter ? sectionFilter.value : 'all';
+        const alphabet = alphabetFilter ? alphabetFilter.value : 'all';
+        const time = timeFilter ? timeFilter.value : 'all';
 
         filteredUsers = usersData.filter(user => {
             const matchSearch = user.name.toLowerCase().includes(query) ||
@@ -1795,6 +1801,27 @@ document.addEventListener('DOMContentLoaded', () => {
             return matchSearch && matchRole && matchStatus && matchFaculty && matchDept && matchYear && matchSection;
         });
 
+        // Alphabet sorting
+        if (alphabet !== 'all') {
+            filteredUsers.sort((a, b) => {
+                if (alphabet === 'A-Z') return a.name.localeCompare(b.name);
+                if (alphabet === 'Z-A') return b.name.localeCompare(a.name);
+                return 0;
+            });
+        }
+
+        // Time sorting
+        if (time !== 'all') {
+            filteredUsers.sort((a, b) => {
+                // If we have actual creation date use that, else use id as proxy
+                const dateA = a.created_at ? new Date(a.created_at) : a.id;
+                const dateB = b.created_at ? new Date(b.created_at) : b.id;
+                if (time === 'newest') return dateB > dateA ? 1 : -1;
+                if (time === 'oldest') return dateA > dateB ? 1 : -1;
+                return 0;
+            });
+        }
+
         currentPage = 1;
         renderUserTable();
     }
@@ -1808,6 +1835,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (statusFilter) statusFilter.addEventListener('change', filterUsers);
+    if (alphabetFilter) alphabetFilter.addEventListener('change', filterUsers);
+    if (timeFilter) timeFilter.addEventListener('change', filterUsers);
 
     if (facultyFilter) {
         facultyFilter.addEventListener('change', () => {
@@ -1840,12 +1869,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
-            searchInput.value = '';
-            roleFilter.value = 'all';
-            facultyFilter.value = 'all';
-            deptFilter.value = 'all';
-            yearFilter.value = 'all';
-            sectionFilter.value = 'all';
+            if (searchInput) searchInput.value = '';
+            if (roleFilter) roleFilter.value = 'all';
+            if (statusFilter) statusFilter.value = 'all';
+            if (facultyFilter) facultyFilter.value = 'all';
+            if (deptFilter) {
+                deptFilter.value = 'all';
+                // Trigger faculty filter change to reset depts if needed
+                facultyFilter.dispatchEvent(new Event('change'));
+            }
+            if (yearFilter) yearFilter.value = 'all';
+            if (sectionFilter) sectionFilter.value = 'all';
+            if (alphabetFilter) alphabetFilter.value = 'all';
+            if (timeFilter) timeFilter.value = 'all';
             filterUsers();
         });
     }
@@ -2637,8 +2673,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const userData = await userRes.json();
             if (userData.success && instructorSelect) {
                 const instructors = userData.data.filter(u => u.role === 'instructor');
-                instructorSelect.innerHTML = '<option value="" disabled selected hidden>Select Instructor...</option>' +
-                    instructors.map(i => `<option value="${i.id}">${i.first_name} ${i.last_name}</option>`).join('');
+                instructorSelect.innerHTML = '<option value="" disabled selected hidden>Select Instructor...</option>';
+                instructors.forEach(i => {
+                    const instructorName = `${i.first_name} ${i.middle_name || ""}`.trim();
+                    instructorSelect.innerHTML += `<option value="${i.id}">${instructorName}</option>`;
+                });
                 setupSearchableSelect('instructor-search-container');
             }
         } catch (e) { console.error(e); }
@@ -3427,6 +3466,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('profile-inst-id', u ? (u.institutional_id !== '-' ? u.institutional_id : '') : '');
         setVal('profile-phone', u ? u.phone_number : '');
         setVal('profile-recovery-email', u ? u.recovery_email : '');
+        setVal('profile-gpa', u ? (u.gpa || '') : '');
         // profile-section is now a <select> populated async below
 
         // Year select
@@ -3598,6 +3638,7 @@ document.addEventListener('DOMContentLoaded', () => {
         safeText('full-profile-middle-name', fullUser ? fullUser.middle_name : '-');
         safeText('full-profile-last-name', fullUser ? fullUser.last_name : '-');
         safeText('full-profile-phone-number', fullUser ? fullUser.phone_number : '-');
+        safeText('full-profile-gpa', (fullUser && fullUser.role === 'Student') ? (fullUser.gpa || 'N/A') : '-');
         safeText('full-profile-recovery-email', fullUser ? fullUser.recovery_email : '-');
 
 
@@ -3745,6 +3786,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     department_id: selectedDeptId,
                     department: selectedDeptName,
                     section: selectedSection,
+                    gpa: document.getElementById('profile-gpa')?.value || null,
                 };
 
                 const response = await authFetch(`${API_BASE_URL}/users/${userId}/profile`, {
@@ -3807,7 +3849,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="material-symbols-outlined">${getIconForAction(log.action)}</span>
                 </div>
                 <div class="feed-content">
-                    <p><strong>${log.first_name || 'System'}</strong> ${formatAction(log.action)} ${log.entity_type || ''}</p>
+                    <p><strong>${log.first_name || 'System'} ${log.middle_name || ''}</strong> ${formatAction(log.action)} ${log.entity_type || ''}</p>
                     <span class="feed-time">${timeAgo(new Date(log.created_at))}</span>
                 </div>
             </div>
@@ -4653,6 +4695,121 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- 7. Settings & Maintenance Logic ---
+
+    // Calendar conversion helpers
+    function gregorianToEthiopian(gYear) {
+        // Approximate: Ethiopian year = Gregorian year - 8 (after Sept 11) or -7 (before)
+        // For simplicity we use the common academic approximation: G.C. - 8
+        return gYear - 8;
+    }
+    function ethiopianToGregorian(eYear) {
+        return eYear + 8;
+    }
+
+    let currentCalendarSystem = 'ethiopian'; // 'ethiopian' or 'gregorian'
+    let currentAcademicYear = 2018; // default Ethiopian year
+
+    function updateAcademicYearDisplay() {
+        const displayEl = document.getElementById('academic-year-display');
+        const suffixEl = document.getElementById('academic-year-suffix');
+        const convertedEl = document.getElementById('academic-year-converted');
+        const hiddenYear = document.getElementById('settings-academic-year');
+        const hiddenSystem = document.getElementById('settings-calendar-system');
+
+        if (!displayEl) return;
+
+        displayEl.textContent = currentAcademicYear;
+        if (hiddenYear) hiddenYear.value = currentAcademicYear;
+        if (hiddenSystem) hiddenSystem.value = currentCalendarSystem;
+
+        if (currentCalendarSystem === 'ethiopian') {
+            suffixEl.textContent = 'E.C.';
+            const gc = ethiopianToGregorian(currentAcademicYear);
+            convertedEl.textContent = `≈ ${gc} G.C.`;
+        } else {
+            suffixEl.textContent = 'G.C.';
+            const ec = gregorianToEthiopian(currentAcademicYear);
+            convertedEl.textContent = `≈ ${ec} E.C.`;
+        }
+    }
+
+    function setCalendarToggleActive(system) {
+        const ethBtn = document.getElementById('cal-toggle-ethiopian');
+        const gregBtn = document.getElementById('cal-toggle-gregorian');
+        if (!ethBtn || !gregBtn) return;
+
+        if (system === 'ethiopian') {
+            ethBtn.style.background = 'var(--primary)';
+            ethBtn.style.color = 'white';
+            ethBtn.style.boxShadow = '0 2px 8px rgba(48,86,211,0.25)';
+            gregBtn.style.background = 'transparent';
+            gregBtn.style.color = 'var(--text-muted)';
+            gregBtn.style.boxShadow = 'none';
+        } else {
+            gregBtn.style.background = 'var(--primary)';
+            gregBtn.style.color = 'white';
+            gregBtn.style.boxShadow = '0 2px 8px rgba(48,86,211,0.25)';
+            ethBtn.style.background = 'transparent';
+            ethBtn.style.color = 'var(--text-muted)';
+            ethBtn.style.boxShadow = 'none';
+        }
+    }
+
+    // Calendar toggle buttons
+    const calToggleEth = document.getElementById('cal-toggle-ethiopian');
+    const calToggleGreg = document.getElementById('cal-toggle-gregorian');
+
+    if (calToggleEth) {
+        calToggleEth.addEventListener('click', () => {
+            if (currentCalendarSystem === 'ethiopian') return;
+            // Convert current year from Gregorian to Ethiopian
+            currentAcademicYear = gregorianToEthiopian(currentAcademicYear);
+            currentCalendarSystem = 'ethiopian';
+            setCalendarToggleActive('ethiopian');
+            updateAcademicYearDisplay();
+        });
+    }
+    if (calToggleGreg) {
+        calToggleGreg.addEventListener('click', () => {
+            if (currentCalendarSystem === 'gregorian') return;
+            // Convert current year from Ethiopian to Gregorian
+            currentAcademicYear = ethiopianToGregorian(currentAcademicYear);
+            currentCalendarSystem = 'gregorian';
+            setCalendarToggleActive('gregorian');
+            updateAcademicYearDisplay();
+        });
+    }
+
+    // Manual year toggle & apply
+    const manualToggle = document.getElementById('academic-year-manual-toggle');
+    const manualWrapper = document.getElementById('academic-year-manual-input-wrapper');
+    const manualInput = document.getElementById('academic-year-manual-input');
+    const manualApply = document.getElementById('academic-year-manual-apply');
+
+    if (manualToggle && manualWrapper) {
+        manualToggle.addEventListener('change', () => {
+            manualWrapper.style.display = manualToggle.checked ? 'block' : 'none';
+            if (manualToggle.checked && manualInput) {
+                manualInput.value = currentAcademicYear;
+                manualInput.focus();
+            }
+        });
+    }
+    if (manualApply && manualInput) {
+        manualApply.addEventListener('click', () => {
+            const val = parseInt(manualInput.value);
+            if (isNaN(val) || val < 2000 || val > 2100) {
+                alert('Please enter a valid year between 2000 and 2100.');
+                return;
+            }
+            currentAcademicYear = val;
+            updateAcademicYearDisplay();
+        });
+        manualInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); manualApply.click(); }
+        });
+    }
+
     async function fetchSystemSettings() {
         try {
             const response = await authFetch(`${API_BASE_URL}/system/config`);
@@ -4660,15 +4817,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (result.success) {
                 systemConfig = result.data;
-                const yearSel = document.getElementById('settings-academic-year');
                 const semSel = document.getElementById('settings-semester');
-                const maintToggle = document.getElementById('settings-maintenance-mode');
-                const regToggle = document.getElementById('settings-allow-registration');
+                // Load calendar system & year
+                currentCalendarSystem = systemConfig.calendar_system || 'ethiopian';
+                const savedYear = systemConfig.current_academic_year || '';
+                // Handle legacy "2025/26" format → convert to single Ethiopian year
+                if (savedYear.includes('/')) {
+                    const baseYear = parseInt(savedYear.split('/')[0]);
+                    currentAcademicYear = gregorianToEthiopian(baseYear);
+                    currentCalendarSystem = 'ethiopian';
+                } else {
+                    currentAcademicYear = parseInt(savedYear) || gregorianToEthiopian(new Date().getFullYear());
+                }
+                setCalendarToggleActive(currentCalendarSystem);
+                updateAcademicYearDisplay();
 
-                if (yearSel) yearSel.value = systemConfig.current_academic_year || '2025/26';
                 if (semSel) semSel.value = systemConfig.current_semester || '1';
-                if (maintToggle) maintToggle.checked = systemConfig.maintenance_mode === 'true';
-                if (regToggle) regToggle.checked = systemConfig.allow_registration === 'true';
+                const autoBackupEnabled = document.getElementById('settings-auto-backup-enabled');
+                const autoBackupFreq = document.getElementById('settings-auto-backup-frequency');
+                const autoBackupTime = document.getElementById('settings-auto-backup-time');
+
+                if (autoBackupEnabled) autoBackupEnabled.checked = systemConfig.auto_backup_enabled === 'true';
+                if (autoBackupFreq) autoBackupFreq.value = systemConfig.auto_backup_frequency || 'daily';
+                if (autoBackupTime) autoBackupTime.value = systemConfig.auto_backup_time || '00:00';
 
                 // Ensure defaults of '123321' are seeded into systemConfig if not yet set
                 if (!systemConfig.delete_user_password) systemConfig.delete_user_password = '123321';
@@ -4848,9 +5019,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 const response = await authFetch(`${API_BASE_URL}/system/backup`, { method: 'POST' });
                 const result = await response.json();
 
-                if (result.success) {
+                if (result.success && result.downloadUrl) {
+                    // Fetch the file as a blob using authFetch to include token
+                    const downloadRes = await authFetch(`${API_BASE_URL}${result.downloadUrl}`);
+                    const blob = await downloadRes.blob();
+
+                    // Create a temporal URL for the blob and trigger download
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = result.fileName || 'backup.zip';
+                    document.body.appendChild(a);
+                    a.click();
+
+                    // Cleanup
+                    setTimeout(() => {
+                        window.URL.revokeObjectURL(url);
+                        document.body.removeChild(a);
+                    }, 100);
+
                     if (msg) {
-                        msg.textContent = 'Backup completed successfully!';
+                        msg.textContent = 'Backup completed and downloaded!';
                         msg.style.display = 'block';
                         msg.style.color = '#059669';
                     }
@@ -4876,6 +5066,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveAcademicBtn.addEventListener('click', async () => {
             const updates = {
                 current_academic_year: document.getElementById('settings-academic-year').value,
+                calendar_system: document.getElementById('settings-calendar-system').value,
                 current_semester: document.getElementById('settings-semester').value
             };
             saveAcademicBtn.disabled = true;
@@ -4887,21 +5078,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Maintenance Mode
-    const maintenanceToggle = document.getElementById('settings-maintenance-mode');
-    if (maintenanceToggle) {
-        maintenanceToggle.addEventListener('change', async () => {
-            await updateSystemSettings({ maintenance_mode: maintenanceToggle.checked });
+    // Save Auto Backup Config
+    const saveAutoBackupBtn = document.getElementById('save-auto-backup-settings');
+    if (saveAutoBackupBtn) {
+        saveAutoBackupBtn.addEventListener('click', async () => {
+            const updates = {
+                auto_backup_enabled: document.getElementById('settings-auto-backup-enabled').checked.toString(),
+                auto_backup_frequency: document.getElementById('settings-auto-backup-frequency').value,
+                auto_backup_time: document.getElementById('settings-auto-backup-time').value
+            };
+            saveAutoBackupBtn.disabled = true;
+            saveAutoBackupBtn.textContent = 'Saving...';
+            const res = await updateSystemSettings(updates);
+            if (res) alert('Auto backup configuration saved.');
+            saveAutoBackupBtn.disabled = false;
+            saveAutoBackupBtn.textContent = 'Save Config';
         });
     }
 
-    // Registration Toggle
-    const registrationToggle = document.getElementById('settings-allow-registration');
-    if (registrationToggle) {
-        registrationToggle.addEventListener('change', async () => {
-            await updateSystemSettings({ allow_registration: registrationToggle.checked });
-        });
-    }
+
 
     // Dark Mode Toggle
     const darkModeToggle = document.getElementById('settings-dark-mode');
@@ -4927,7 +5122,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update admin name in UI
         const adminData = JSON.parse(localStorage.getItem('adminUser') || '{}');
         const adminNameElements = document.querySelectorAll('.admin-name');
-        adminNameElements.forEach(el => el.textContent = `${adminData.first_name || 'Admin'} ${adminData.last_name || 'User'}`);
+        adminNameElements.forEach(el => el.textContent = `${adminData.first_name || 'Admin'} ${adminData.middle_name || ''}`);
     }
 
     // Health Check Modal Logic
@@ -5401,10 +5596,39 @@ document.addEventListener('DOMContentLoaded', () => {
         const fileName = document.getElementById('import-file-name');
         const fileSize = document.getElementById('import-file-size');
         const removeFile = document.getElementById('import-file-remove');
+        const errorArea = document.getElementById('import-error-area');
+        const errorList = document.getElementById('import-error-list');
 
         if (!modal || !openBtn) return;
 
         let selectedFile = null;
+
+        const deptMappingSelect = document.getElementById('import-mapping-dept');
+        const deptSearchWrapper = document.getElementById('import-dept-search-wrapper');
+        const deptSearchSelect = document.getElementById('import-dept-search-select');
+
+        if (deptMappingSelect) {
+            deptMappingSelect.addEventListener('change', function () {
+                if (this.value === 'SEARCH') {
+                    deptSearchWrapper.style.display = 'block';
+                    // Populate if empty
+                    if (deptSearchSelect.options.length <= 1 && allDepartments.length > 0) {
+                        deptSearchSelect.innerHTML = '<option value="">Search department...</option>';
+                        allDepartments.forEach(d => {
+                            const opt = document.createElement('option');
+                            opt.value = d.id;
+                            opt.textContent = d.name;
+                            deptSearchSelect.appendChild(opt);
+                        });
+                        if (typeof setupSearchableSelect === 'function') {
+                            setupSearchableSelect('import-dept-search-container');
+                        }
+                    }
+                } else {
+                    deptSearchWrapper.style.display = 'none';
+                }
+            });
+        }
 
         function openModal() {
             modal.style.display = 'flex';
@@ -5420,15 +5644,53 @@ document.addEventListener('DOMContentLoaded', () => {
             selectedFile = null;
             if (fileInput) fileInput.value = '';
             if (fileInfo) { fileInfo.style.display = 'none'; }
-            if (submitBtn) submitBtn.disabled = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 1rem;">upload</span> Import Users';
+            }
+            if (errorArea) errorArea.style.display = 'none';
+            if (errorList) errorList.innerHTML = '';
             if (dropZone) {
                 dropZone.style.borderColor = 'var(--border)';
                 dropZone.style.background = '#f8fafc';
             }
+            // Reset mapping fields
+            ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semester'].forEach(field => {
+                const el = document.getElementById(`import-mapping-${field}`);
+                if (el) el.value = '';
+            });
+            if (deptSearchWrapper) deptSearchWrapper.style.display = 'none';
+        }
+
+        function showImportErrors(message, errors = []) {
+            if (!errorArea) return;
+            errorArea.style.display = 'block';
+            errorList.innerHTML = '';
+            if (message) {
+                const li = document.createElement('li');
+                li.style.fontWeight = '600';
+                li.textContent = message;
+                errorList.appendChild(li);
+            }
+            errors.forEach(err => {
+                const li = document.createElement('li');
+                li.textContent = `Line ${err.line}: ${err.error}`;
+                errorList.appendChild(li);
+            });
         }
 
         function setFile(file) {
             if (!file) return;
+
+            // Basic extension check
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['csv', 'xlsx', 'xls'].includes(ext)) {
+                showImportErrors('Incompatible file format. Please upload a .csv or .xlsx file.');
+                resetModal();
+                return;
+            }
+
+            if (errorArea) errorArea.style.display = 'none';
             selectedFile = file;
             if (fileName) fileName.textContent = file.name;
             if (fileSize) fileSize.textContent = (file.size / 1024).toFixed(1) + ' KB';
@@ -5512,10 +5774,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 const originalHtml = submitBtn.innerHTML;
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:1rem;animation:spin 1.5s linear infinite;">sync</span> Importing...';
+                if (errorArea) errorArea.style.display = 'none';
 
                 try {
                     const formData = new FormData();
                     formData.append('file', selectedFile);
+
+                    // Collect mapping preferences
+                    ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semester'].forEach(field => {
+                        let val = '';
+                        const el = document.getElementById(`import-mapping-${field}`);
+                        if (el) {
+                            val = el.value;
+                            if (field === 'dept' && val === 'SEARCH') {
+                                const searchEl = document.getElementById('import-dept-search-select');
+                                val = searchEl ? searchEl.value : '';
+                            }
+                        }
+                        if (val) {
+                            formData.append(field.replace('-', '_'), val);
+                        }
+                    });
+
+                    // Defaults as requested
+                    formData.append('default_title', '[null]');
+                    formData.append('default_status', 'pending');
 
                     const response = await authFetch(`${API_BASE_URL}/users/import`, {
                         method: 'POST',
@@ -5525,19 +5808,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     const result = await response.json();
 
                     if (result.success) {
-                        closeModal();
-                        fetchUsers();
-                        updateDashboardStats();
-                        const count = result.imported || result.count || '?';
-                        alert(`✓ Successfully imported ${count} user(s).`);
+                        if (result.errors && result.errors.length > 0) {
+                            showImportErrors(`${result.count} users imported with some issues:`, result.errors);
+                            fetchUsers();
+                            updateDashboardStats();
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = originalHtml;
+                        } else {
+                            closeModal();
+                            fetchUsers();
+                            updateDashboardStats();
+                            const count = result.imported || result.count || '?';
+                            alert(`✓ Successfully imported ${count} user(s).`);
+                        }
                     } else {
-                        alert('Import failed: ' + (result.message || 'Unknown error'));
+                        showImportErrors('Import failed: ' + (result.message || 'Unknown error'));
                         submitBtn.disabled = false;
                         submitBtn.innerHTML = originalHtml;
                     }
                 } catch (err) {
                     console.error('Import error:', err);
-                    alert('Import failed: ' + err.message);
+                    showImportErrors('Network error or server failed: ' + err.message);
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = originalHtml;
                 }
