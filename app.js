@@ -1304,6 +1304,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         institutional_id: u.institutional_id || '',
                         phone_number: u.phone_number || '',
                         recovery_email: u.recovery_email || '',
+                        gpa: u.gpa || null,
                         isOnline,
                         accountStatus,
                         status,
@@ -3427,6 +3428,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('profile-inst-id', u ? (u.institutional_id !== '-' ? u.institutional_id : '') : '');
         setVal('profile-phone', u ? u.phone_number : '');
         setVal('profile-recovery-email', u ? u.recovery_email : '');
+        setVal('profile-gpa', u ? (u.gpa || '') : '');
         // profile-section is now a <select> populated async below
 
         // Year select
@@ -3598,6 +3600,7 @@ document.addEventListener('DOMContentLoaded', () => {
         safeText('full-profile-middle-name', fullUser ? fullUser.middle_name : '-');
         safeText('full-profile-last-name', fullUser ? fullUser.last_name : '-');
         safeText('full-profile-phone-number', fullUser ? fullUser.phone_number : '-');
+        safeText('full-profile-gpa', (fullUser && fullUser.role === 'Student') ? (fullUser.gpa || 'N/A') : '-');
         safeText('full-profile-recovery-email', fullUser ? fullUser.recovery_email : '-');
 
 
@@ -3745,6 +3748,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     department_id: selectedDeptId,
                     department: selectedDeptName,
                     section: selectedSection,
+                    gpa: document.getElementById('profile-gpa')?.value || null,
                 };
 
                 const response = await authFetch(`${API_BASE_URL}/users/${userId}/profile`, {

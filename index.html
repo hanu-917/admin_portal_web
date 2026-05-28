@@ -640,7 +640,8 @@
                                 <p style="font-weight: 600; color: var(--text-dark); margin: 0 0 4px;">Drag &amp; drop
                                     your file here</p>
                                 <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0 0 16px;">Supports
-                                    <strong>.csv</strong> and <strong>.xlsx</strong> files</p>
+                                    <strong>.csv</strong> and <strong>.xlsx</strong> files
+                                </p>
                                 <button type="button" id="import-browse-btn" class="btn btn-secondary btn-sm"
                                     style="pointer-events: all;">
                                     <span class="material-symbols-outlined" style="font-size: 1rem;">folder_open</span>
@@ -1940,6 +1941,13 @@
                                     <p id="full-profile-section"
                                         style="font-weight: 500; margin-top: 4px; color: var(--text-dark);">-</p>
                                 </div>
+                                <div id="full-profile-gpa-container">
+                                    <label
+                                        style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">GPA</label>
+                                    <p id="full-profile-gpa"
+                                        style="font-weight: 700; margin-top: 4px; color: var(--primary); font-size: 1.1rem;">
+                                        -</p>
+                                </div>
                                 <div
                                     style="grid-column: span 2; display: flex; align-items: center; justify-content: space-between; padding: 10px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border);">
                                     <div>
@@ -2156,9 +2164,13 @@
                         </div>
                     </div>
                     <div class="form-row">
-                        <div class="form-group" style="grid-column: span 2;">
+                        <div class="form-group">
                             <label for="profile-recovery-email">Recovery Email</label>
                             <input type="email" id="profile-recovery-email" value="">
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-gpa">GPA (Students Only)</label>
+                            <input type="number" id="profile-gpa" step="0.01" min="0" max="4" placeholder="0.00">
                         </div>
                     </div>
                     <div class="form-row">
