@@ -4695,6 +4695,121 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- 7. Settings & Maintenance Logic ---
+
+    // Calendar conversion helpers
+    function gregorianToEthiopian(gYear) {
+        // Approximate: Ethiopian year = Gregorian year - 8 (after Sept 11) or -7 (before)
+        // For simplicity we use the common academic approximation: G.C. - 8
+        return gYear - 8;
+    }
+    function ethiopianToGregorian(eYear) {
+        return eYear + 8;
+    }
+
+    let currentCalendarSystem = 'ethiopian'; // 'ethiopian' or 'gregorian'
+    let currentAcademicYear = 2018; // default Ethiopian year
+
+    function updateAcademicYearDisplay() {
+        const displayEl = document.getElementById('academic-year-display');
+        const suffixEl = document.getElementById('academic-year-suffix');
+        const convertedEl = document.getElementById('academic-year-converted');
+        const hiddenYear = document.getElementById('settings-academic-year');
+        const hiddenSystem = document.getElementById('settings-calendar-system');
+
+        if (!displayEl) return;
+
+        displayEl.textContent = currentAcademicYear;
+        if (hiddenYear) hiddenYear.value = currentAcademicYear;
+        if (hiddenSystem) hiddenSystem.value = currentCalendarSystem;
+
+        if (currentCalendarSystem === 'ethiopian') {
+            suffixEl.textContent = 'E.C.';
+            const gc = ethiopianToGregorian(currentAcademicYear);
+            convertedEl.textContent = `≈ ${gc} G.C.`;
+        } else {
+            suffixEl.textContent = 'G.C.';
+            const ec = gregorianToEthiopian(currentAcademicYear);
+            convertedEl.textContent = `≈ ${ec} E.C.`;
+        }
+    }
+
+    function setCalendarToggleActive(system) {
+        const ethBtn = document.getElementById('cal-toggle-ethiopian');
+        const gregBtn = document.getElementById('cal-toggle-gregorian');
+        if (!ethBtn || !gregBtn) return;
+
+        if (system === 'ethiopian') {
+            ethBtn.style.background = 'var(--primary)';
+            ethBtn.style.color = 'white';
+            ethBtn.style.boxShadow = '0 2px 8px rgba(48,86,211,0.25)';
+            gregBtn.style.background = 'transparent';
+            gregBtn.style.color = 'var(--text-muted)';
+            gregBtn.style.boxShadow = 'none';
+        } else {
+            gregBtn.style.background = 'var(--primary)';
+            gregBtn.style.color = 'white';
+            gregBtn.style.boxShadow = '0 2px 8px rgba(48,86,211,0.25)';
+            ethBtn.style.background = 'transparent';
+            ethBtn.style.color = 'var(--text-muted)';
+            ethBtn.style.boxShadow = 'none';
+        }
+    }
+
+    // Calendar toggle buttons
+    const calToggleEth = document.getElementById('cal-toggle-ethiopian');
+    const calToggleGreg = document.getElementById('cal-toggle-gregorian');
+
+    if (calToggleEth) {
+        calToggleEth.addEventListener('click', () => {
+            if (currentCalendarSystem === 'ethiopian') return;
+            // Convert current year from Gregorian to Ethiopian
+            currentAcademicYear = gregorianToEthiopian(currentAcademicYear);
+            currentCalendarSystem = 'ethiopian';
+            setCalendarToggleActive('ethiopian');
+            updateAcademicYearDisplay();
+        });
+    }
+    if (calToggleGreg) {
+        calToggleGreg.addEventListener('click', () => {
+            if (currentCalendarSystem === 'gregorian') return;
+            // Convert current year from Ethiopian to Gregorian
+            currentAcademicYear = ethiopianToGregorian(currentAcademicYear);
+            currentCalendarSystem = 'gregorian';
+            setCalendarToggleActive('gregorian');
+            updateAcademicYearDisplay();
+        });
+    }
+
+    // Manual year toggle & apply
+    const manualToggle = document.getElementById('academic-year-manual-toggle');
+    const manualWrapper = document.getElementById('academic-year-manual-input-wrapper');
+    const manualInput = document.getElementById('academic-year-manual-input');
+    const manualApply = document.getElementById('academic-year-manual-apply');
+
+    if (manualToggle && manualWrapper) {
+        manualToggle.addEventListener('change', () => {
+            manualWrapper.style.display = manualToggle.checked ? 'block' : 'none';
+            if (manualToggle.checked && manualInput) {
+                manualInput.value = currentAcademicYear;
+                manualInput.focus();
+            }
+        });
+    }
+    if (manualApply && manualInput) {
+        manualApply.addEventListener('click', () => {
+            const val = parseInt(manualInput.value);
+            if (isNaN(val) || val < 2000 || val > 2100) {
+                alert('Please enter a valid year between 2000 and 2100.');
+                return;
+            }
+            currentAcademicYear = val;
+            updateAcademicYearDisplay();
+        });
+        manualInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); manualApply.click(); }
+        });
+    }
+
     async function fetchSystemSettings() {
         try {
             const response = await authFetch(`${API_BASE_URL}/system/config`);
@@ -4702,15 +4817,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (result.success) {
                 systemConfig = result.data;
-                const yearSel = document.getElementById('settings-academic-year');
                 const semSel = document.getElementById('settings-semester');
                 const maintToggle = document.getElementById('settings-maintenance-mode');
                 const regToggle = document.getElementById('settings-allow-registration');
 
-                if (yearSel) yearSel.value = systemConfig.current_academic_year || '2025/26';
+                // Load calendar system & year
+                currentCalendarSystem = systemConfig.calendar_system || 'ethiopian';
+                const savedYear = systemConfig.current_academic_year || '';
+                // Handle legacy "2025/26" format → convert to single Ethiopian year
+                if (savedYear.includes('/')) {
+                    const baseYear = parseInt(savedYear.split('/')[0]);
+                    currentAcademicYear = gregorianToEthiopian(baseYear);
+                    currentCalendarSystem = 'ethiopian';
+                } else {
+                    currentAcademicYear = parseInt(savedYear) || gregorianToEthiopian(new Date().getFullYear());
+                }
+                setCalendarToggleActive(currentCalendarSystem);
+                updateAcademicYearDisplay();
+
                 if (semSel) semSel.value = systemConfig.current_semester || '1';
                 if (maintToggle) maintToggle.checked = systemConfig.maintenance_mode === 'true';
                 if (regToggle) regToggle.checked = systemConfig.allow_registration === 'true';
+
+                // Auto Backup settings
+                const autoBackupEnabled = document.getElementById('settings-auto-backup-enabled');
+                const autoBackupFreq = document.getElementById('settings-auto-backup-frequency');
+                const autoBackupTime = document.getElementById('settings-auto-backup-time');
+
+                if (autoBackupEnabled) autoBackupEnabled.checked = systemConfig.auto_backup_enabled === 'true';
+                if (autoBackupFreq) autoBackupFreq.value = systemConfig.auto_backup_frequency || 'daily';
+                if (autoBackupTime) autoBackupTime.value = systemConfig.auto_backup_time || '00:00';
 
                 // Ensure defaults of '123321' are seeded into systemConfig if not yet set
                 if (!systemConfig.delete_user_password) systemConfig.delete_user_password = '123321';
@@ -4890,9 +5026,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 const response = await authFetch(`${API_BASE_URL}/system/backup`, { method: 'POST' });
                 const result = await response.json();
 
-                if (result.success) {
+                if (result.success && result.downloadUrl) {
+                    // Fetch the file as a blob using authFetch to include token
+                    const downloadRes = await authFetch(`${API_BASE_URL}${result.downloadUrl}`);
+                    const blob = await downloadRes.blob();
+
+                    // Create a temporal URL for the blob and trigger download
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = result.fileName || 'backup.zip';
+                    document.body.appendChild(a);
+                    a.click();
+
+                    // Cleanup
+                    setTimeout(() => {
+                        window.URL.revokeObjectURL(url);
+                        document.body.removeChild(a);
+                    }, 100);
+
                     if (msg) {
-                        msg.textContent = 'Backup completed successfully!';
+                        msg.textContent = 'Backup completed and downloaded!';
                         msg.style.display = 'block';
                         msg.style.color = '#059669';
                     }
@@ -4918,6 +5073,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveAcademicBtn.addEventListener('click', async () => {
             const updates = {
                 current_academic_year: document.getElementById('settings-academic-year').value,
+                calendar_system: document.getElementById('settings-calendar-system').value,
                 current_semester: document.getElementById('settings-semester').value
             };
             saveAcademicBtn.disabled = true;
@@ -4926,6 +5082,24 @@ document.addEventListener('DOMContentLoaded', () => {
             if (res) alert('Academic configuration saved.');
             saveAcademicBtn.disabled = false;
             saveAcademicBtn.textContent = 'Save Config';
+        });
+    }
+
+    // Save Auto Backup Config
+    const saveAutoBackupBtn = document.getElementById('save-auto-backup-settings');
+    if (saveAutoBackupBtn) {
+        saveAutoBackupBtn.addEventListener('click', async () => {
+            const updates = {
+                auto_backup_enabled: document.getElementById('settings-auto-backup-enabled').checked.toString(),
+                auto_backup_frequency: document.getElementById('settings-auto-backup-frequency').value,
+                auto_backup_time: document.getElementById('settings-auto-backup-time').value
+            };
+            saveAutoBackupBtn.disabled = true;
+            saveAutoBackupBtn.textContent = 'Saving...';
+            const res = await updateSystemSettings(updates);
+            if (res) alert('Auto backup configuration saved.');
+            saveAutoBackupBtn.disabled = false;
+            saveAutoBackupBtn.textContent = 'Save Config';
         });
     }
 
@@ -5644,7 +5818,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
 
                     // Defaults as requested
-                    formData.append('default_title', 'null');
+                    formData.append('default_title', '[null]');
                     formData.append('default_status', 'pending');
 
                     const response = await authFetch(`${API_BASE_URL}/users/import`, {

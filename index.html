@@ -1715,13 +1715,52 @@
                             <p class="text-muted" style="margin-bottom: 24px;">Monitor current disk usage to prevent
                                 system outages.</p>
                             <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
-                                <strong>Disk Space ( /dev/sda1 )</strong>
+                                <strong>Disk Space</strong>
                                 <span id="settings-storage-text">- GB / - GB (-%)</span>
                             </div>
                             <div
                                 style="width: 100%; height: 12px; background: #e2e8f0; border-radius: 6px; overflow: hidden;">
                                 <div id="settings-storage-bar"
                                     style="width: 0%; height: 100%; background: var(--primary);"></div>
+                            </div>
+                        </div>
+
+                        <!-- Auto Backup Card -->
+                        <div class="card dashboard-card">
+                            <div class="card-header border-bottom" style="padding: 0 0 15px 0; margin-bottom: 20px;">
+                                <h3 style="margin: 0;">Auto Backup Configuration</h3>
+                                <button class="btn btn-primary btn-sm" id="save-auto-backup-settings"
+                                    style="padding: 6px 12px; font-size: 0.8rem;">Save Config</button>
+                            </div>
+                            <div style="display: grid; gap: 16px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <strong style="display: block; font-size: 1rem;">Enable Auto Backup</strong>
+                                        <p class="text-muted" style="font-size: 0.8rem; margin: 4px 0 0 0;">
+                                            Automatically
+                                            run backups on a schedule.</p>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="settings-auto-backup-enabled">
+                                        <span class="slider round"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <label
+                                        style="font-weight: 600; display: block; margin-bottom: 8px;">Frequency</label>
+                                    <select id="settings-auto-backup-frequency" class="filter-dropdown"
+                                        style="width: 100%;">
+                                        <option value="daily">Daily</option>
+                                        <option value="weekly">Weekly (Sundays)</option>
+                                        <option value="monthly">Monthly (1st of month)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <label style="font-weight: 600; display: block; margin-bottom: 8px;">Time (24-hour
+                                        format)</label>
+                                    <input type="time" id="settings-auto-backup-time" class="filter-dropdown"
+                                        style="width: 100%; height: 40px; padding: 0 12px;">
+                                </div>
                             </div>
                         </div>
 
@@ -1733,16 +1772,77 @@
                                     style="padding: 6px 12px; font-size: 0.8rem;">Save Config</button>
                             </div>
                             <div style="display: grid; gap: 16px;">
-                                <div class="form-group">
+                                <!-- Calendar System Toggle -->
+                                <div class="form-group" style="margin: 0;">
+                                    <label style="font-weight: 600; display: block; margin-bottom: 10px;">Calendar
+                                        System</label>
+                                    <div id="calendar-toggle-container"
+                                        style="display: flex; background: #f1f5f9; border-radius: 12px; padding: 4px; gap: 4px;">
+                                        <button type="button" id="cal-toggle-ethiopian" class="cal-toggle-btn active"
+                                            style="flex: 1; padding: 10px 16px; border: none; border-radius: 10px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.25s ease; background: var(--primary); color: white; box-shadow: 0 2px 8px rgba(48,86,211,0.25);">
+                                            🇪🇹 Ethiopian (E.C.)
+                                        </button>
+                                        <button type="button" id="cal-toggle-gregorian" class="cal-toggle-btn"
+                                            style="flex: 1; padding: 10px 16px; border: none; border-radius: 10px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.25s ease; background: transparent; color: var(--text-muted);">
+                                            🌍 Gregorian (G.C.)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Active Academic Year -->
+                                <div class="form-group" style="margin: 0;">
                                     <label style="font-weight: 600; display: block; margin-bottom: 8px;">Active Academic
                                         Year</label>
-                                    <select id="settings-academic-year" class="filter-dropdown" style="width: 100%;">
-                                        <option value="2024/25">2024/25</option>
-                                        <option value="2025/26">2025/26</option>
-                                        <option value="2026/27">2026/27</option>
-                                    </select>
+                                    <!-- Auto-calculated year display -->
+                                    <div id="academic-year-auto-display"
+                                        style="display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, rgba(48,86,211,0.06), rgba(48,86,211,0.12)); border: 1px solid rgba(48,86,211,0.15); border-radius: 12px; padding: 14px 18px;">
+                                        <span class="material-symbols-outlined"
+                                            style="color: var(--primary); font-size: 1.5rem;">calendar_today</span>
+                                        <div style="flex: 1;">
+                                            <span id="academic-year-display"
+                                                style="font-size: 1.4rem; font-weight: 700; color: var(--text-dark);">2018</span>
+                                            <span id="academic-year-suffix"
+                                                style="font-size: 0.82rem; color: var(--text-muted); margin-left: 6px;">E.C.</span>
+                                        </div>
+                                        <span id="academic-year-converted"
+                                            style="font-size: 0.78rem; color: var(--text-muted); background: white; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border);">≈
+                                            2026 G.C.</span>
+                                    </div>
+                                    <!-- Hidden input stores the actual value to save -->
+                                    <input type="hidden" id="settings-academic-year" value="2018">
+                                    <input type="hidden" id="settings-calendar-system" value="ethiopian">
                                 </div>
-                                <div class="form-group">
+
+                                <!-- Manual Override -->
+                                <div class="form-group" style="margin: 0;">
+                                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                                        <label class="toggle-switch" style="transform: scale(0.75); margin: 0;">
+                                            <input type="checkbox" id="academic-year-manual-toggle">
+                                            <span class="slider round"></span>
+                                        </label>
+                                        <span
+                                            style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted);">Set
+                                            Year Manually</span>
+                                    </div>
+                                    <div id="academic-year-manual-input-wrapper" style="display: none;">
+                                        <div style="display: flex; gap: 10px; align-items: center;">
+                                            <input type="number" id="academic-year-manual-input"
+                                                style="flex: 1; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 1rem; font-weight: 600; outline: none; transition: border-color 0.2s;"
+                                                placeholder="e.g. 2018" min="2000" max="2100">
+                                            <button type="button" id="academic-year-manual-apply"
+                                                class="btn btn-primary btn-sm"
+                                                style="padding: 10px 18px; border-radius: 10px; font-weight: 600;">Apply</button>
+                                        </div>
+                                        <p style="margin: 6px 0 0 2px; font-size: 0.75rem; color: var(--text-muted);">
+                                            Enter the year in the selected calendar system.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <hr style="border: none; border-top: 1px solid var(--border); margin: 4px 0;">
+
+                                <!-- Active Semester -->
+                                <div class="form-group" style="margin: 0;">
                                     <label style="font-weight: 600; display: block; margin-bottom: 8px;">Active
                                         Semester</label>
                                     <select id="settings-semester" class="filter-dropdown" style="width: 100%;">
