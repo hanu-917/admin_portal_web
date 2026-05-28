@@ -1305,6 +1305,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         phone_number: u.phone_number || '',
                         recovery_email: u.recovery_email || '',
                         gpa: u.gpa || null,
+                        created_at: u.created_at,
                         isOnline,
                         accountStatus,
                         status,
@@ -1767,6 +1768,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const deptFilter = document.getElementById('dept-filter');
     const yearFilter = document.getElementById('year-filter');
     const sectionFilter = document.getElementById('section-filter');
+    const alphabetFilter = document.getElementById('alphabet-filter');
+    const timeFilter = document.getElementById('time-filter');
     const resetBtn = document.getElementById('reset-filters');
 
     function filterUsers() {
@@ -1777,6 +1780,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const dept = deptFilter ? deptFilter.value : 'all';
         const year = yearFilter ? yearFilter.value : 'all';
         const section = sectionFilter ? sectionFilter.value : 'all';
+        const alphabet = alphabetFilter ? alphabetFilter.value : 'all';
+        const time = timeFilter ? timeFilter.value : 'all';
 
         filteredUsers = usersData.filter(user => {
             const matchSearch = user.name.toLowerCase().includes(query) ||
@@ -1796,6 +1801,27 @@ document.addEventListener('DOMContentLoaded', () => {
             return matchSearch && matchRole && matchStatus && matchFaculty && matchDept && matchYear && matchSection;
         });
 
+        // Alphabet sorting
+        if (alphabet !== 'all') {
+            filteredUsers.sort((a, b) => {
+                if (alphabet === 'A-Z') return a.name.localeCompare(b.name);
+                if (alphabet === 'Z-A') return b.name.localeCompare(a.name);
+                return 0;
+            });
+        }
+
+        // Time sorting
+        if (time !== 'all') {
+            filteredUsers.sort((a, b) => {
+                // If we have actual creation date use that, else use id as proxy
+                const dateA = a.created_at ? new Date(a.created_at) : a.id;
+                const dateB = b.created_at ? new Date(b.created_at) : b.id;
+                if (time === 'newest') return dateB > dateA ? 1 : -1;
+                if (time === 'oldest') return dateA > dateB ? 1 : -1;
+                return 0;
+            });
+        }
+
         currentPage = 1;
         renderUserTable();
     }
@@ -1809,6 +1835,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (statusFilter) statusFilter.addEventListener('change', filterUsers);
+    if (alphabetFilter) alphabetFilter.addEventListener('change', filterUsers);
+    if (timeFilter) timeFilter.addEventListener('change', filterUsers);
 
     if (facultyFilter) {
         facultyFilter.addEventListener('change', () => {
@@ -1841,12 +1869,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
-            searchInput.value = '';
-            roleFilter.value = 'all';
-            facultyFilter.value = 'all';
-            deptFilter.value = 'all';
-            yearFilter.value = 'all';
-            sectionFilter.value = 'all';
+            if (searchInput) searchInput.value = '';
+            if (roleFilter) roleFilter.value = 'all';
+            if (statusFilter) statusFilter.value = 'all';
+            if (facultyFilter) facultyFilter.value = 'all';
+            if (deptFilter) {
+                deptFilter.value = 'all';
+                // Trigger faculty filter change to reset depts if needed
+                facultyFilter.dispatchEvent(new Event('change'));
+            }
+            if (yearFilter) yearFilter.value = 'all';
+            if (sectionFilter) sectionFilter.value = 'all';
+            if (alphabetFilter) alphabetFilter.value = 'all';
+            if (timeFilter) timeFilter.value = 'all';
             filterUsers();
         });
     }
@@ -5408,6 +5443,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const fileName = document.getElementById('import-file-name');
         const fileSize = document.getElementById('import-file-size');
         const removeFile = document.getElementById('import-file-remove');
+        const errorArea = document.getElementById('import-error-area');
+        const errorList = document.getElementById('import-error-list');
 
         if (!modal || !openBtn) return;
 
@@ -5454,7 +5491,12 @@ document.addEventListener('DOMContentLoaded', () => {
             selectedFile = null;
             if (fileInput) fileInput.value = '';
             if (fileInfo) { fileInfo.style.display = 'none'; }
-            if (submitBtn) submitBtn.disabled = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 1rem;">upload</span> Import Users';
+            }
+            if (errorArea) errorArea.style.display = 'none';
+            if (errorList) errorList.innerHTML = '';
             if (dropZone) {
                 dropZone.style.borderColor = 'var(--border)';
                 dropZone.style.background = '#f8fafc';
@@ -5467,8 +5509,35 @@ document.addEventListener('DOMContentLoaded', () => {
             if (deptSearchWrapper) deptSearchWrapper.style.display = 'none';
         }
 
+        function showImportErrors(message, errors = []) {
+            if (!errorArea) return;
+            errorArea.style.display = 'block';
+            errorList.innerHTML = '';
+            if (message) {
+                const li = document.createElement('li');
+                li.style.fontWeight = '600';
+                li.textContent = message;
+                errorList.appendChild(li);
+            }
+            errors.forEach(err => {
+                const li = document.createElement('li');
+                li.textContent = `Line ${err.line}: ${err.error}`;
+                errorList.appendChild(li);
+            });
+        }
+
         function setFile(file) {
             if (!file) return;
+
+            // Basic extension check
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['csv', 'xlsx', 'xls'].includes(ext)) {
+                showImportErrors('Incompatible file format. Please upload a .csv or .xlsx file.');
+                resetModal();
+                return;
+            }
+
+            if (errorArea) errorArea.style.display = 'none';
             selectedFile = file;
             if (fileName) fileName.textContent = file.name;
             if (fileSize) fileSize.textContent = (file.size / 1024).toFixed(1) + ' KB';
@@ -5552,6 +5621,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const originalHtml = submitBtn.innerHTML;
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:1rem;animation:spin 1.5s linear infinite;">sync</span> Importing...';
+                if (errorArea) errorArea.style.display = 'none';
 
                 try {
                     const formData = new FormData();
@@ -5585,19 +5655,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     const result = await response.json();
 
                     if (result.success) {
-                        closeModal();
-                        fetchUsers();
-                        updateDashboardStats();
-                        const count = result.imported || result.count || '?';
-                        alert(`✓ Successfully imported ${count} user(s).`);
+                        if (result.errors && result.errors.length > 0) {
+                            showImportErrors(`${result.count} users imported with some issues:`, result.errors);
+                            fetchUsers();
+                            updateDashboardStats();
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = originalHtml;
+                        } else {
+                            closeModal();
+                            fetchUsers();
+                            updateDashboardStats();
+                            const count = result.imported || result.count || '?';
+                            alert(`✓ Successfully imported ${count} user(s).`);
+                        }
                     } else {
-                        alert('Import failed: ' + (result.message || 'Unknown error'));
+                        showImportErrors('Import failed: ' + (result.message || 'Unknown error'));
                         submitBtn.disabled = false;
                         submitBtn.innerHTML = originalHtml;
                     }
                 } catch (err) {
                     console.error('Import error:', err);
-                    alert('Import failed: ' + err.message);
+                    showImportErrors('Network error or server failed: ' + err.message);
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = originalHtml;
                 }

@@ -384,6 +384,24 @@
                                     <option value="suspended">Suspended</option>
                                 </select>
                             </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label
+                                    style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; display: block;">Alphabet</label>
+                                <select id="alphabet-filter" class="filter-dropdown" style="width: 100%;">
+                                    <option value="all">Default</option>
+                                    <option value="A-Z">A to Z</option>
+                                    <option value="Z-A">Z to A</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label
+                                    style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; display: block;">Time</label>
+                                <select id="time-filter" class="filter-dropdown" style="width: 100%;">
+                                    <option value="all">Default</option>
+                                    <option value="newest">Newest First</option>
+                                    <option value="oldest">Oldest First</option>
+                                </select>
+                            </div>
                         </div>
                         <div style="margin-top: 15px; display: flex; gap: 15px; align-items: center;">
                             <div class="search-box" style="flex: 1; position: relative;">
@@ -793,8 +811,21 @@
                                 </p>
                                 <code
                                     style="font-size: 0.78rem; color: #78350f; display: block; line-height: 1.6; word-break: break-all;">
-                                    title, first_name, middle_name, last_name, sex, phone_number, recovery_email, institutional_id, email, role, department_id, section, year, semester, GPA
+                                    title, first_name, middle_name, last_name, sex, phone_number, recovery_email, institutional_id, email, role, department, section, year, semester, GPA
                                 </code>
+                            </div>
+
+                            <!-- Error Message Area -->
+                            <div id="import-error-area"
+                                style="display: none; margin-top: 18px; padding: 14px 16px; background: #fef2f2; border-radius: 10px; border: 1px solid #fecaca;">
+                                <p
+                                    style="font-size: 0.82rem; font-weight: 600; color: #991b1b; margin: 0 0 6px; display: flex; align-items: center; gap: 6px;">
+                                    <span class="material-symbols-outlined" style="font-size: 1rem;">error</span>
+                                    Import Issues Found
+                                </p>
+                                <ul id="import-error-list"
+                                    style="font-size: 0.78rem; color: #b91c1c; margin: 0; padding-left: 20px; max-height: 150px; overflow-y: auto;">
+                                </ul>
                             </div>
 
                             <!-- Actions -->

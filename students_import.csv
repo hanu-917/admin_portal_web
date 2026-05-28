@@ -1,0 +1,11 @@
+title,first_name,middle_name,last_name,sex,phone_number,recovery_email,institutional_id,email,role,department,section,year,semester,gpa
+,Abebe,Bikila,Demissie,Male,+251911223344,abebe.recovery@gmail.com,BDU1801001,bdu1801001@bdu.edu.et,student,Computer Science,A,3,1,3.85
+,Almaz,Ayana,Eba,Female,+251911556677,almaz.recovery@gmail.com,BDU1801002,bdu1801002@bdu.edu.et,student,Computer Science,A,3,1,3.92
+,Haile,Gebrselassie,Bekele,Male,+251911889900,haile.recovery@gmail.com,BDU1801003,bdu1801003@bdu.edu.et,student,Computer Science,B,3,1,3.75
+,Kenenisa,Bekele,Ayele,Male,+251912112233,kenenisa.recovery@gmail.com,BDU1801004,bdu1801004@bdu.edu.et,student,Computer Science,B,3,1,3.98
+,Derartu,Tulu,Oda,Female,+251912445566,derartu.recovery@gmail.com,BDU1801005,bdu1801005@bdu.edu.et,student,Computer Science,A,3,1,3.65
+,Tirunesh,Dibaba,Keneni,Female,+251912778899,tirunesh.recovery@gmail.com,BDU1801006,bdu1801006@bdu.edu.et,student,Computer Science,C,3,1,3.88
+,Meseret,Defar,Tola,Female,+251913110011,meseret.recovery@gmail.com,BDU1801007,bdu1801007@bdu.edu.et,student,Computer Science,C,3,1,3.72
+,Genzebe,Dibaba,Keneni,Female,+251913445566,genzebe.recovery@gmail.com,BDU1801008,bdu1801008@bdu.edu.et,student,Computer Science,A,3,1,3.95
+,Selemon,Barega,Shiferaw,Male,+251913778899,selemon.recovery@gmail.com,BDU1801009,bdu1801009@bdu.edu.et,student,Computer Science,B,3,1,3.82
+,Letesenbet,Gidey,Gebremeskel,Female,+251914001122,letesenbet.recovery@gmail.com,BDU1801010,bdu1801010@bdu.edu.et,student,Computer Science,C,3,1,3.91
