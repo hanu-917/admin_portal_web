@@ -4818,9 +4818,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.success) {
                 systemConfig = result.data;
                 const semSel = document.getElementById('settings-semester');
-                const maintToggle = document.getElementById('settings-maintenance-mode');
-                const regToggle = document.getElementById('settings-allow-registration');
-
                 // Load calendar system & year
                 currentCalendarSystem = systemConfig.calendar_system || 'ethiopian';
                 const savedYear = systemConfig.current_academic_year || '';
@@ -4836,10 +4833,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateAcademicYearDisplay();
 
                 if (semSel) semSel.value = systemConfig.current_semester || '1';
-                if (maintToggle) maintToggle.checked = systemConfig.maintenance_mode === 'true';
-                if (regToggle) regToggle.checked = systemConfig.allow_registration === 'true';
-
-                // Auto Backup settings
                 const autoBackupEnabled = document.getElementById('settings-auto-backup-enabled');
                 const autoBackupFreq = document.getElementById('settings-auto-backup-frequency');
                 const autoBackupTime = document.getElementById('settings-auto-backup-time');
@@ -5103,21 +5096,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Maintenance Mode
-    const maintenanceToggle = document.getElementById('settings-maintenance-mode');
-    if (maintenanceToggle) {
-        maintenanceToggle.addEventListener('change', async () => {
-            await updateSystemSettings({ maintenance_mode: maintenanceToggle.checked });
-        });
-    }
 
-    // Registration Toggle
-    const registrationToggle = document.getElementById('settings-allow-registration');
-    if (registrationToggle) {
-        registrationToggle.addEventListener('change', async () => {
-            await updateSystemSettings({ allow_registration: registrationToggle.checked });
-        });
-    }
 
     // Dark Mode Toggle
     const darkModeToggle = document.getElementById('settings-dark-mode');
