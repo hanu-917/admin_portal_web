@@ -1293,7 +1293,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         middle_name: u.middle_name || '-',
                         last_name: u.last_name || '-',
                         department_id: u.department_id || '-',
-                        name: `${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim() || 'Unknown',
+                        name: `${u.first_name || ''} ${u.middle_name || ''}`.replace(/\s+/g, ' ').trim() || 'Unknown',
                         email: u.email,
                         role: u.role ? (u.role.charAt(0).toUpperCase() + u.role.slice(1)) : 'Student',
                         roleClass: u.role === 'admin' ? 'role-admin' : (u.role === 'instructor' ? 'role-instructor' : 'role-student'),
@@ -2638,8 +2638,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const userData = await userRes.json();
             if (userData.success && instructorSelect) {
                 const instructors = userData.data.filter(u => u.role === 'instructor');
-                instructorSelect.innerHTML = '<option value="" disabled selected hidden>Select Instructor...</option>' +
-                    instructors.map(i => `<option value="${i.id}">${i.first_name} ${i.last_name}</option>`).join('');
+                instructorSelect.innerHTML = '<option value="" disabled selected hidden>Select Instructor...</option>';
+                instructors.forEach(i => {
+                    const instructorName = `${i.first_name} ${i.middle_name || ""}`.trim();
+                    instructorSelect.innerHTML += `<option value="${i.id}">${instructorName}</option>`;
+                });
                 setupSearchableSelect('instructor-search-container');
             }
         } catch (e) { console.error(e); }
@@ -3811,7 +3814,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="material-symbols-outlined">${getIconForAction(log.action)}</span>
                 </div>
                 <div class="feed-content">
-                    <p><strong>${log.first_name || 'System'}</strong> ${formatAction(log.action)} ${log.entity_type || ''}</p>
+                    <p><strong>${log.first_name || 'System'} ${log.middle_name || ''}</strong> ${formatAction(log.action)} ${log.entity_type || ''}</p>
                     <span class="feed-time">${timeAgo(new Date(log.created_at))}</span>
                 </div>
             </div>
@@ -4931,7 +4934,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update admin name in UI
         const adminData = JSON.parse(localStorage.getItem('adminUser') || '{}');
         const adminNameElements = document.querySelectorAll('.admin-name');
-        adminNameElements.forEach(el => el.textContent = `${adminData.first_name || 'Admin'} ${adminData.last_name || 'User'}`);
+        adminNameElements.forEach(el => el.textContent = `${adminData.first_name || 'Admin'} ${adminData.middle_name || ''}`);
     }
 
     // Health Check Modal Logic
@@ -5457,7 +5460,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 dropZone.style.background = '#f8fafc';
             }
             // Reset mapping fields
-            ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semister'].forEach(field => {
+            ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semester'].forEach(field => {
                 const el = document.getElementById(`import-mapping-${field}`);
                 if (el) el.value = '';
             });
@@ -5555,7 +5558,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     formData.append('file', selectedFile);
 
                     // Collect mapping preferences
-                    ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semister'].forEach(field => {
+                    ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semester'].forEach(field => {
                         let val = '';
                         const el = document.getElementById(`import-mapping-${field}`);
                         if (el) {
