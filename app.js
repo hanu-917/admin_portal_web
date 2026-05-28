@@ -5521,6 +5521,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     const formData = new FormData();
                     formData.append('file', selectedFile);
 
+                    // Collect mapping preferences
+                    ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semister'].forEach(field => {
+                        const el = document.getElementById(`import-mapping-${field}`);
+                        if (el && el.value) {
+                            formData.append(field.replace('-', '_'), el.value);
+                        }
+                    });
+
                     const response = await authFetch(`${API_BASE_URL}/users/import`, {
                         method: 'POST',
                         body: formData
