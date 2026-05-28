@@ -5410,6 +5410,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let selectedFile = null;
 
+        const deptMappingSelect = document.getElementById('import-mapping-dept');
+        const deptSearchWrapper = document.getElementById('import-dept-search-wrapper');
+        const deptSearchSelect = document.getElementById('import-dept-search-select');
+
+        if (deptMappingSelect) {
+            deptMappingSelect.addEventListener('change', function () {
+                if (this.value === 'SEARCH') {
+                    deptSearchWrapper.style.display = 'block';
+                    // Populate if empty
+                    if (deptSearchSelect.options.length <= 1 && allDepartments.length > 0) {
+                        deptSearchSelect.innerHTML = '<option value="">Search department...</option>';
+                        allDepartments.forEach(d => {
+                            const opt = document.createElement('option');
+                            opt.value = d.id;
+                            opt.textContent = d.name;
+                            deptSearchSelect.appendChild(opt);
+                        });
+                        if (typeof setupSearchableSelect === 'function') {
+                            setupSearchableSelect('import-dept-search-container');
+                        }
+                    }
+                } else {
+                    deptSearchWrapper.style.display = 'none';
+                }
+            });
+        }
+
         function openModal() {
             modal.style.display = 'flex';
             resetModal();
@@ -5429,6 +5456,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 dropZone.style.borderColor = 'var(--border)';
                 dropZone.style.background = '#f8fafc';
             }
+            // Reset mapping fields
+            ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semister'].forEach(field => {
+                const el = document.getElementById(`import-mapping-${field}`);
+                if (el) el.value = '';
+            });
+            if (deptSearchWrapper) deptSearchWrapper.style.display = 'none';
         }
 
         function setFile(file) {
@@ -5523,11 +5556,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     // Collect mapping preferences
                     ['inst-id', 'email', 'role', 'dept', 'section', 'year', 'semister'].forEach(field => {
+                        let val = '';
                         const el = document.getElementById(`import-mapping-${field}`);
-                        if (el && el.value) {
-                            formData.append(field.replace('-', '_'), el.value);
+                        if (el) {
+                            val = el.value;
+                            if (field === 'dept' && val === 'SEARCH') {
+                                const searchEl = document.getElementById('import-dept-search-select');
+                                val = searchEl ? searchEl.value : '';
+                            }
+                        }
+                        if (val) {
+                            formData.append(field.replace('-', '_'), val);
                         }
                     });
+
+                    // Defaults as requested
+                    formData.append('default_title', 'null');
+                    formData.append('default_status', 'pending');
 
                     const response = await authFetch(`${API_BASE_URL}/users/import`, {
                         method: 'POST',

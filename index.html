@@ -677,7 +677,8 @@
                                         ID</label>
                                     <select id="import-mapping-inst-id" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="GENERATE">Generate</option>
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin: 0;">
@@ -686,7 +687,8 @@
                                         Email</label>
                                     <select id="import-mapping-email" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="GENERATE">Generate</option>
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin: 0;">
@@ -694,7 +696,9 @@
                                         style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Role</label>
                                     <select id="import-mapping-role" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="Student">Student</option>
+                                        <option value="Instructor">Instructor</option>
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin: 0;">
@@ -702,15 +706,53 @@
                                         style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Department</label>
                                     <select id="import-mapping-dept" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="SEARCH">Search...</option>
                                     </select>
                                 </div>
+                                <!-- Department Search Container (Hidden by default) -->
+                                <div id="import-dept-search-wrapper"
+                                    style="display: none; grid-column: span 2; margin-top: -8px;">
+                                    <div id="import-dept-search-container" class="searchable-select-container">
+                                        <select id="import-dept-search-select" class="filter-dropdown"
+                                            style="width: 100%;">
+                                            <option value="">Search department...</option>
+                                        </select>
+                                    </div>
+                                </div>
+
                                 <div class="form-group" style="margin: 0;">
                                     <label
                                         style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Section</label>
                                     <select id="import-mapping-section" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="A">Section A</option>
+                                        <option value="B">Section B</option>
+                                        <option value="C">Section C</option>
+                                        <option value="D">Section D</option>
+                                        <option value="E">Section E</option>
+                                        <option value="F">Section F</option>
+                                        <option value="G">Section G</option>
+                                        <option value="H">Section H</option>
+                                        <option value="I">Section I</option>
+                                        <option value="J">Section J</option>
+                                        <option value="K">Section K</option>
+                                        <option value="L">Section L</option>
+                                        <option value="M">Section M</option>
+                                        <option value="N">Section N</option>
+                                        <option value="O">Section O</option>
+                                        <option value="P">Section P</option>
+                                        <option value="Q">Section Q</option>
+                                        <option value="R">Section R</option>
+                                        <option value="S">Section S</option>
+                                        <option value="T">Section T</option>
+                                        <option value="U">Section U</option>
+                                        <option value="V">Section V</option>
+                                        <option value="W">Section W</option>
+                                        <option value="X">Section X</option>
+                                        <option value="Y">Section Y</option>
+                                        <option value="Z">Section Z</option>
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin: 0;">
@@ -718,7 +760,15 @@
                                         style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Year</label>
                                     <select id="import-mapping-year" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="1">Year 1</option>
+                                        <option value="2">Year 2</option>
+                                        <option value="3">Year 3</option>
+                                        <option value="4">Year 4</option>
+                                        <option value="5">Year 5</option>
+                                        <option value="6">Year 6</option>
+                                        <option value="7">Year 7</option>
+                                        <option value="8">Year 8</option>
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin: 0; grid-column: span 2;">
@@ -726,7 +776,9 @@
                                         style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Semister</label>
                                     <select id="import-mapping-semister" class="filter-dropdown"
                                         style="width: 100%; height: 38px;">
-                                        <option value="">Map from CSV...</option>
+                                        <option value="">Map from file...</option>
+                                        <option value="1">1st Semister</option>
+                                        <option value="2">2nd Semister</option>
                                     </select>
                                 </div>
                             </div>
